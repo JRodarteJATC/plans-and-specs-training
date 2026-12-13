@@ -231,8 +231,15 @@ PT.grading = (() => {
       const cnt = (f) => dr.filter(f).length;
       const drPhotos = dr.filter((r) => (r.photoIds || []).some((id) => (S.photos || []).some((ph) => ph.id === id))).length;
 
-      // Documents
+      // Documents: one for every material in the material logs (at least 3, at most 10 needed)
       const docs = of("docs").filter((d) => !d.seed && (d.uploadedBy ? mine(d.uploadedBy) : true));
+      const matNames = new Set(dr.flatMap((r) => (r.materials || []).map((m) => String(m.material || "").trim().toLowerCase())).filter(Boolean));
+      const docsNeeded = Math.min(10, Math.max(3, matNames.size));
+
+      // Safety: a Daily Safety Inspection for each daily-report day, and one JHA
+      const insp = of("reports").filter((r) => r.type === "Daily Safety Inspection" && mine(r.createdBy) && r.status === "Submitted" && (r.checks || []).filter((c) => c.result).length >= 8);
+      const inspDays = dr.filter((r) => insp.some((t) => t.date === r.date)).length;
+      const jhaRows = Math.max(0, ...of("reports").filter((r) => r.type === "Pre-Task Plan (JHA)" && mine(r.createdBy) && r.status === "Submitted").map((r) => (r.jha || []).filter((j) => txt(j.hazard, 3) && txt(j.control, 8)).length));
 
       // Time sheets for each daily-report day
       const ts = of("reports").filter((r) => r.type === "Time Sheet" && mine(r.createdBy) && r.status === "Submitted" && (r.workers || []).some((w) => w.name && +w.hours > 0));
@@ -262,14 +269,14 @@ PT.grading = (() => {
         ["Daily reports – material log filled in", frac(cnt((r) => drScore(r)[1]) / 5, 4), 4],
         ["Daily reports – equipment log filled in", frac(cnt((r) => drScore(r)[2]) / 5, 4), 4],
         ["Daily reports – notes at the bottom (25+ chars)", frac(cnt((r) => drScore(r)[3]) / 5, 4), 4],
-        ["Daily reports – manpower entered", frac(cnt((r) => drScore(r)[4]) / 5, 4), 4],
-        [`Photos in at least 3 daily reports – found ${drPhotos}`, frac(drPhotos / 3, 10), 10],
-        [`Material documents uploaded (specs, brochures) – found ${docs.length}`, frac(docs.length / 2, 10), 10],
-        [`Time sheet for each daily-report day – ${tsDays}/${Math.max(dr.length, 5)} days`, frac(tsDays / 5, 10), 10],
-        ["Time sheets complete (name, classification, hours)", frac(tsComplete / 5, 5), 5],
+        [`Photos in at least 3 daily reports – found ${drPhotos}`, frac(drPhotos / 3, 8), 8],
+        [`Material documents (specs, brochures, data sheets) – ${docs.length} of ${docsNeeded} needed`, frac(docs.length / docsNeeded, 10), 10],
+        [`Time sheet for each daily-report day – ${tsDays}/${Math.max(dr.length, 5)} days`, frac(tsDays / 5, 8), 8],
+        ["Time sheets complete (name, classification, hours)", frac(tsComplete / 5, 4), 4],
+        [`Daily Safety Inspection for each daily-report day – ${inspDays}/5 days`, frac(inspDays / 5, 8), 8],
+        [`Jobsite Hazard Analysis (JHA) – ${jhaRows} hazards with controls (5 needed)`, frac(jhaRows / 5, 6), 6],
         [`3 tasks created (Type: Task) – found ${tasks.length}`, frac(tasks.length / 3, 3), 3],
         ["Tasks assigned to a team member", frac(tk(0) / 3, 3), 3],
-        ["Instructor in the Watching field", frac(tk(1) / 3, 3), 3],
         ["Tasks detailed (40+ char description)", frac(tk(2) / 3, 3), 3],
         ["Tasks have reference photos", frac(tk(3) / 3, 3), 3],
         ["Tasks pinned on plans, markups published", frac(tk(4) / 3, 3), 3],
@@ -277,12 +284,12 @@ PT.grading = (() => {
         [`3 RFIs sent to the instructor – found ${rk(0)}`, frac(rk(0) / 3, 6), 6],
         ["RFIs have sent dates", frac(rk(1) / 3, 3), 3],
         ["RFIs have due dates", frac(rk(2) / 3, 3), 3],
-        ["RFIs are real, detailed questions (60+ chars)", frac(rk(3) / 3, 4), 4],
-        ["RFIs reference sheets with published markups", frac(rk(4) / 3, 4), 4],
+        ["RFIs are real, detailed questions (60+ chars)", frac(rk(3) / 3, 3), 3],
+        ["RFIs reference sheets with published markups", frac(rk(4) / 3, 3), 3],
       ];
       const res = { project: p.name, team: members.length > 1 ? members : null, ...rub(items) };
       if (res.team) {
-        const c = (n) => [`${of("reports").filter((r) => r.type === "Daily Report" && r.createdBy === n).length} daily`, `${of("reports").filter((r) => r.type === "Time Sheet" && r.createdBy === n).length} time sheets`,
+        const c = (n) => [`${of("reports").filter((r) => r.type === "Daily Report" && r.createdBy === n).length} daily`, `${of("reports").filter((r) => r.type === "Time Sheet" && r.createdBy === n).length} time sheets`, `${of("reports").filter((r) => (r.type === "Daily Safety Inspection" || r.type === "Pre-Task Plan (JHA)") && r.createdBy === n).length} safety forms`,
           `${of("docs").filter((d) => d.uploadedBy === n).length} docs`, `${of("issues").filter((i) => i.type === "Task" && i.createdBy === n).length} tasks`, `${of("rfis").filter((r) => r.createdBy === n).length} RFIs`, `${mkp.filter((m) => m.createdBy === n).length} markups`].join(", ");
         res.items = [[`TEAM PROJECT – ${members.join(", ")} (team score for everyone)`, 0, 0], ...members.map((n) => [`   ${n}: ${c(n)}`, 0, 0]), ...res.items];
       }

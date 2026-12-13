@@ -610,11 +610,31 @@ PT.views = (() => {
   }
 
   /* ============ DAILY REPORTS / FORMS ============ */
-  const FORM_TYPES = ["Daily Report", "Time Sheet", "Toolbox Talk", "Pre-Task Plan (JHA)", "Inspection Request"];
+  const FORM_TYPES = ["Daily Report", "Time Sheet", "Daily Safety Inspection", "Pre-Task Plan (JHA)", "Toolbox Talk", "Inspection Request"];
+  // Daily Safety Inspection checklist (Cal/OSHA roofing items). Each item: OK / Not OK / N/A + a note.
+  const SAFETY_ITEMS = [
+    "Tailgate safety meeting held and signed",
+    "PPE worn: hard hat, safety glasses, gloves, long sleeves, boots",
+    "Fall protection: warning lines set, safety monitor at edge work (Cal/OSHA §1730)",
+    "Ladders tied off and 3 ft above the landing",
+    "Roof openings, skylights and holes covered and marked",
+    "Hazardous material areas (asbestos, etc.) marked off and respected",
+    "Material stored away from the roof edge and tied down",
+    "Hoist / lift area barricaded below",
+    "Heat illness: water, shade, cool-down breaks (Cal/OSHA §3395)",
+    "Fire extinguisher and SDS at the access point",
+    "Cords and tools in good shape, GFCI in use",
+    "Public and building occupants protected below",
+    "Housekeeping: debris cleared, drains open at end of day",
+  ];
+  const JHA_COLS = [["step", "Job step (e.g. Tear-off, Area 1)"], ["hazard", "Hazard (what can hurt someone)"], ["control", "Control (how you prevent it)"]];
   const CLASSIFICATIONS = ["Foreman", "Journeyman", "Apprentice – 1st period", "Apprentice – 2nd period", "Apprentice – 3rd period", "Apprentice – 4th period", "Apprentice – 5th period", "Apprentice – 6th period", "Kettle / Hoist Operator", "Pre-apprentice / Helper"];
   const hrsOf = (w) => { if (w.hours !== "" && w.hours != null && !isNaN(+w.hours)) return +w.hours; const t = (x) => { const m = /^(\d{1,2}):(\d{2})/.exec(x || ""); return m ? +m[1] + m[2] / 60 : null; }; const a = t(w.start), b = t(w.end); return a != null && b != null ? Math.max(0, Math.round((b - a - (+w.lunch || 0) / 60) * 100) / 100) : 0; };
   const tsHours = (r) => (r.workers || []).reduce((s, w) => s + hrsOf(w), 0);
-  const reportSummary = (r) => r.type === "Time Sheet" ? `${(r.workers || []).length} worker(s) • ${tsHours(r)} hrs` : (r.workPerformed || r.topic || r.task || "").slice(0, 70);
+  const reportSummary = (r) => r.type === "Time Sheet" ? `${(r.workers || []).length} worker(s) • ${tsHours(r)} hrs`
+    : r.type === "Daily Safety Inspection" ? `${(r.checks || []).filter((c) => c.result === "OK").length} OK, ${(r.checks || []).filter((c) => c.result === "Not OK").length} not OK${r.area ? " • " + r.area : ""}`
+    : r.type === "Pre-Task Plan (JHA)" ? `${r.task || ""} • ${(r.jha || []).length} step(s)`.slice(0, 70)
+    : (r.workPerformed || r.topic || r.task || "").slice(0, 70);
   function reports(root) {
     const list = store.list("reports").sort((a, b) => b.date.localeCompare(a.date));
     root.innerHTML = header("Daily Reports, Time Sheets & Forms", FORM_TYPES.map((t, k) => `<button class="btn ${k ? "" : "btn-primary"}" data-new="${t}">+ ${t}</button>`).join("")) +
@@ -674,6 +694,19 @@ PT.views = (() => {
       <datalist id="clsList">${CLASSIFICATIONS.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
       <p><b>Total hours: <span id="tsTotal">${tsHours(r)}</span></b></p>
       <label>Notes <textarea name="notes" rows="2">${esc(r.notes || "")}</textarea></label>`;
+    else if (type === "Daily Safety Inspection") {
+      const prev = Object.fromEntries((r.checks || []).map((c) => [c.item, c]));
+      const items = [...SAFETY_ITEMS, ...(r.checks || []).map((c) => c.item).filter((x) => !SAFETY_ITEMS.includes(x))];
+      fields = `
+      <div class="form-grid"><label>Inspected by <input name="inspector" value="${esc(r.inspector || store.get().user.name)}"></label><label>Area / building <input name="area" value="${esc(r.area || "")}" placeholder="e.g. Building 20 roof"></label></div>
+      <table class="tbl" id="siTbl"><thead><tr><th>Checklist item</th><th>Result</th><th>Note / what was fixed</th></tr></thead><tbody>
+      ${items.map((it) => `<tr><td><input type="hidden" name="s_item" value="${esc(it)}">${esc(it)}</td><td><select name="s_result">${options(["", "OK", "Not OK", "N/A"], prev[it]?.result || "")}</select></td><td><input name="s_note" value="${esc(prev[it]?.note || "")}"></td></tr>`).join("")}
+      </tbody></table>
+      <label>Corrective actions <span class="muted small">(anything Not OK: what was done, by whom)</span><textarea name="corrective" rows="2">${esc(r.corrective || "")}</textarea></label>
+      <label>Notes <textarea name="notes" rows="2">${esc(r.notes || "")}</textarea></label>
+      <h3>Photos</h3>
+      <div class="photo-strip" id="rpStrip">${photoStrip(r.photoIds)}<button type="button" class="btn" id="rpAddPh">+ Add photo</button></div>`;
+    }
     else if (type === "Toolbox Talk") fields = `
       <label>Topic <input name="topic" required data-label="Topic" value="${esc(r.topic || "")}" placeholder="Lockout / Tagout"></label>
       <label>Presented by <input name="presenter" value="${esc(r.presenter || store.get().user.name)}"></label>
@@ -682,8 +715,8 @@ PT.views = (() => {
     else if (type === "Pre-Task Plan (JHA)") fields = `
       <label>Task <input name="task" required data-label="Task" value="${esc(r.task || "")}" placeholder="Heat-weld TPO flashing at RTU-1 curb"></label>
       <label>Location <input name="location" value="${esc(r.location || "")}"></label>
-      <table class="tbl"><thead><tr><th>Step</th><th>Hazard</th><th>Control</th></tr></thead><tbody>
-      ${[0, 1, 2, 3].map((k) => `<tr><td><input name="j_step" value="${esc(r.jha?.[k]?.step || "")}"></td><td><input name="j_hazard" value="${esc(r.jha?.[k]?.hazard || "")}"></td><td><input name="j_control" value="${esc(r.jha?.[k]?.control || "")}"></td></tr>`).join("")}</tbody></table>
+      <p class="muted small">One row for each step of the job. Add rows until every step, hazard and control is listed.</p>
+      ${logTable("jhaTbl", ["Step", "Hazard", "Control"], logRows("j", JHA_COLS, r.jha?.length ? r.jha : [{}, {}, {}, {}, {}]))}
       <label>PPE required <input name="ppe" value="${esc(r.ppe || "Hard hat, safety glasses, gloves, harness & lanyard outside warning line, heat-resistant gloves at welder")}"></label>
       <label>Crew sign-off (one per line) <textarea name="attendees" rows="3">${esc(r.attendees || "")}</textarea></label>`;
     else fields = `
@@ -704,18 +737,19 @@ PT.views = (() => {
           rec.crew = t.map((x, k) => ({ trade: x, company: co[k], count: n[k], hours: hr[k] })).filter((c) => c.trade || c.count);
           ["c_trade", "c_company", "c_count", "c_hours"].forEach((k) => delete rec[k]);
         }
+        if (type === "Daily Report" || type === "Daily Safety Inspection") rec.photoIds = [...(r.photoIds || []), ...(el._pendingPhotos || [])];
+        if (type === "Daily Safety Inspection") {
+          const it = arr(f.s_item), res = arr(f.s_result), nt = arr(f.s_note);
+          rec.checks = it.map((x, k) => ({ item: x, result: res[k] || "", note: nt[k] || "" }));
+          ["s_item", "s_result", "s_note"].forEach((k) => delete rec[k]);
+        }
         if (type === "Daily Report") {
           rec.materials = readLog(rec, "m", MAT_COLS);
           rec.equipmentLog = readLog(rec, "e", EQ_COLS);
           rec.equipment = rec.equipmentLog.map((x) => `${x.name}${x.qty ? ` (${x.qty})` : ""}`).join(", ");
-          rec.photoIds = [...(r.photoIds || []), ...(el._pendingPhotos || [])];
         }
         if (type === "Time Sheet") rec.workers = readLog(rec, "w", TS_COLS).map((w) => ({ ...w, hours: hrsOf(w) }));
-        if (f.j_step !== undefined) {
-          const s = arr(f.j_step), hz = arr(f.j_hazard), c = arr(f.j_control);
-          rec.jha = s.map((x, k) => ({ step: x, hazard: hz[k], control: c[k] })).filter((j) => j.step || j.hazard);
-          ["j_step", "j_hazard", "j_control"].forEach((k) => delete rec[k]);
-        }
+        if (f.j_step !== undefined) rec.jha = readLog(rec, "j", JHA_COLS);
         rec.status = form._submit ? "Submitted" : (r.status || "Draft");
         if (isNew) store.add("reports", { ...rec, createdBy: store.get().user.name }, `Created ${type} for ${rec.date}`);
         else store.update("reports", r.id, rec, `Updated ${type} for ${rec.date}`);
@@ -728,7 +762,7 @@ PT.views = (() => {
     const rp = $("#rpAddPh", el);
     if (rp) rp.onclick = () => addPhoto({}, (p) => { el._pendingPhotos.push(p.id); rp.before(h(`<img src="${p.dataUrl}">`)); });
     $$("[data-pv]", el).forEach((im) => (im.onclick = () => photoViewer(im.dataset.pv)));
-    const COLS = { matTbl: ["m", MAT_COLS], eqTbl: ["e", EQ_COLS], tsTbl: ["w", TS_COLS] };
+    const COLS = { matTbl: ["m", MAT_COLS], eqTbl: ["e", EQ_COLS], tsTbl: ["w", TS_COLS], jhaTbl: ["j", JHA_COLS] };
     const wireCls = () => $$("input[name=w_classification]", el).forEach((x) => x.setAttribute("list", "clsList"));
     wireCls();
     $$("[data-addrow]", el).forEach((b) => (b.onclick = () => { const [px, cols] = COLS[b.dataset.addrow]; $(`#${b.dataset.addrow} tbody`, el).insertAdjacentHTML("beforeend", logRows(px, cols, [{}])); wireCls(); }));
@@ -787,7 +821,8 @@ PT.views = (() => {
       let txt = esc(d.content);
       if (q) txt = txt.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`);
       body = `<pre class="doc-text">${txt}</pre>`;
-    } else if (d.kind === "pdf") body = `<iframe class="doc-frame" src="${d.dataUrl}"></iframe>`;
+    } else if (d.notSynced && !d.dataUrl) body = `<p>This file is on <b>${esc(d.uploadedBy || "a teammate")}</b>'s device. It is too big for live sync (${Math.round((d.size || 0) / 1e5) / 10} MB), so only its name was shared. It still counts for the team. To see it here, ask ${esc(d.uploadedBy || "them")} for a team file.</p>`;
+    else if (d.kind === "pdf") body = `<iframe class="doc-frame" src="${d.dataUrl}"></iframe>`;
     else if (/^data:image/.test(d.dataUrl)) body = `<img class="photo-big" src="${d.dataUrl}">`;
     else body = `<p>Preview not available. <a download="${esc(d.name)}" href="${d.dataUrl}">Download</a></p>`;
     const { el } = modal({ title: d.name, wide: true, body, cancelLabel: "Close", extraButtons: `<button type="button" class="btn btn-danger" id="delDoc">Delete</button>` });
@@ -965,7 +1000,7 @@ PT.views = (() => {
       <h3>Answer</h3><div class="box">${esc(r.answer || "(awaiting response)")}</div>`);
   }
   function printForm(r) {
-    const skip = ["id", "projectId", "createdAt", "updatedAt", "crew", "jha", "type", "materials", "equipmentLog", "workers", "photoIds", "equipment"];
+    const skip = ["id", "projectId", "createdAt", "updatedAt", "crew", "jha", "type", "materials", "equipmentLog", "workers", "photoIds", "equipment", "checks"];
     let html = `<table>${Object.entries(r).filter(([k]) => !skip.includes(k)).map(([k, v]) => `<tr><th>${esc(k)}</th><td style="white-space:pre-wrap">${esc(v)}</td></tr>`).join("")}</table>`;
     if (r.crew?.length) html += `<h3>Manpower</h3><table><tr><th>Trade</th><th>Company</th><th>#</th><th>Hours</th></tr>${r.crew.map((c) => `<tr><td>${esc(c.trade)}</td><td>${esc(c.company)}</td><td>${esc(c.count)}</td><td>${esc(c.hours)}</td></tr>`).join("")}</table>`;
     if (r.materials?.length) html += `<h3>Material log</h3><table><tr><th>Material</th><th>Qty</th><th>Unit</th><th>Supplier / ticket</th><th>Where used / notes</th></tr>${r.materials.map((m) => `<tr><td>${esc(m.material)}</td><td>${esc(m.qty)}</td><td>${esc(m.unit)}</td><td>${esc(m.supplier)}</td><td>${esc(m.use)}</td></tr>`).join("")}</table>`;
@@ -973,6 +1008,7 @@ PT.views = (() => {
     else if (r.equipment) html += `<h3>Equipment</h3><div class="box">${esc(r.equipment)}</div>`;
     if (r.workers?.length) html += `<h3>Time sheet</h3><table><tr><th>Worker</th><th>Classification</th><th>Start</th><th>End</th><th>Lunch</th><th>Hours</th><th>Cost code / task</th></tr>${r.workers.map((w) => `<tr><td>${esc(w.name)}</td><td>${esc(w.classification)}</td><td>${esc(w.start)}</td><td>${esc(w.end)}</td><td>${esc(w.lunch)}</td><td>${esc(w.hours)}</td><td>${esc(w.costCode)}</td></tr>`).join("")}<tr><th colspan=5>Total</th><th>${tsHours(r)}</th><td></td></tr></table>`;
     if (r.photoIds?.length) html += `<h3>Photos</h3>${r.photoIds.map((id) => store.find("photos", id)).filter(Boolean).map((p) => `<img src="${p.dataUrl}" title="${esc(p.caption || "")}">`).join("")}`;
+    if (r.checks?.length) html += `<h3>Safety checklist</h3><table><tr><th>Item</th><th>Result</th><th>Note</th></tr>${r.checks.map((c) => `<tr><td>${esc(c.item)}</td><td>${esc(c.result)}</td><td>${esc(c.note)}</td></tr>`).join("")}</table>`;
     if (r.jha?.length) html += `<h3>Hazard analysis</h3><table><tr><th>Step</th><th>Hazard</th><th>Control</th></tr>${r.jha.map((j) => `<tr><td>${esc(j.step)}</td><td>${esc(j.hazard)}</td><td>${esc(j.control)}</td></tr>`).join("")}</table>`;
     printWindow(`${r.type} – ${fmtDate(r.date)}`, html);
   }

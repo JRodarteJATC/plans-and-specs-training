@@ -182,7 +182,34 @@ test("3A project: daily report logs, time sheet, task watchers and RFI sent date
   await expect(page.locator("#tsTotal")).toHaveText("8");
   await page.click("#submitRpt");
 
+  // Daily Safety Inspection: every checklist item marked, a note, submitted
+  await page.click("[data-new='Daily Safety Inspection']");
+  const res = page.locator(".modal select[name=s_result]");
+  const nItems = await res.count();
+  expect(nItems).toBeGreaterThanOrEqual(12);
+  for (let k = 0; k < nItems; k++) await res.nth(k).selectOption(k === 3 ? "Not OK" : "OK");
+  await page.locator(".modal input[name=s_note]").nth(3).fill("Ladder not tied off – tied off at 7:20");
+  await page.fill(".modal input[name=area]", "Building 20 roof");
+  await page.click("#submitRpt");
+
+  // JHA with more than the old 4 rows
+  await page.click("[data-new='Pre-Task Plan (JHA)']");
+  await page.fill(".modal input[name=task]", "Reroof Building 20");
+  await page.click(".modal [data-addrow=jhaTbl]");
+  const steps = page.locator(".modal input[name=j_step]");
+  expect(await steps.count()).toBe(6);
+  for (let k = 0; k < 6; k++) {
+    await steps.nth(k).fill("Step " + (k + 1));
+    await page.locator(".modal input[name=j_hazard]").nth(k).fill("Hazard " + (k + 1));
+    await page.locator(".modal input[name=j_control]").nth(k).fill("Control number " + (k + 1));
+  }
+  await page.click("#submitRpt");
+
   const reps = await page.evaluate(() => PT.store.list("reports").filter((r) => r.createdBy === "Proj Tester"));
+  const si = reps.find((r) => r.type === "Daily Safety Inspection"), jh = reps.find((r) => r.type === "Pre-Task Plan (JHA)");
+  expect(si.checks.filter((c) => c.result).length).toBe(nItems);
+  expect(si.checks[3]).toMatchObject({ result: "Not OK", note: "Ladder not tied off – tied off at 7:20" });
+  expect(jh.jha.length).toBe(6);
   const dr = reps.find((r) => r.type === "Daily Report"), ts = reps.find((r) => r.type === "Time Sheet");
   expect(dr.materials.map((m) => m.material)).toEqual(["SBS cap sheet", "Primer"]);
   expect(dr.equipmentLog[0].name).toBe("Hoist");
@@ -225,11 +252,13 @@ test("3A project: daily report logs, time sheet, task watchers and RFI sent date
       const date = t0.toISOString().slice(0, 10);
       S.add("reports", { type: "Daily Report", date, status: "Submitted", createdBy: me, crew: [{ trade: "JW", count: "3" }], workPerformed: "Installed tapered insulation and cover board, Area B grid 5-8.", materials: [{ material: "Polyiso", qty: "20" }], equipmentLog: [{ name: "Hoist" }], notes: "Wind picked up after lunch; covered stock and tied down.", photoIds: d < 4 ? [ph] : [] });
       S.add("reports", { type: "Time Sheet", date, status: "Submitted", createdBy: me, workers: [{ name: me, classification: "Apprentice", hours: 8 }] });
+      S.add("reports", { type: "Daily Safety Inspection", date, status: "Submitted", createdBy: me, checks: Array.from({ length: 13 }, (_, k) => ({ item: "Item " + k, result: "OK", note: "" })) });
     }
     const first = S.list("reports").find((r) => r.type === "Daily Report" && r.createdBy === me && /^Installed base sheet/.test(r.workPerformed)); // the one made in the form above (whatever today's date is)
     const ts = S.list("reports").find((r) => r.type === "Time Sheet" && r.createdBy === me && r.date === first.date); ts.workers[0].classification = "Apprentice";
     S.add("docs", { name: "Cap sheet data.pdf", folder: "Materials", kind: "pdf", uploadedBy: me });
     S.add("docs", { name: "Primer SDS.pdf", folder: "Materials", kind: "pdf", uploadedBy: me });
+    S.add("docs", { name: "Polyiso data sheet.pdf", folder: "Materials", kind: "pdf", uploadedBy: me });
     S.add("markups", { sheetId: sh.id, type: "cloud", layer: "published", createdBy: me, points: [[0, 0], [10, 10]] });
     for (const i of S.list("issues").filter((x) => x.createdBy === me)) Object.assign(i, { sheetId: sh.id, x: 300, y: 300, description: "Conduit sits where the new base flashing goes; electrician must relocate first.", photoIds: [ph] });
     for (let k = 0; k < 2; k++) S.add("issues", { type: "Task", number: 90 + k, title: "Task " + k, assignee: "Maria Lopez", watchers: ["Juan Rodarte"], description: "Detailed description of the task with location and what to do.", photoIds: [ph], sheetId: sh.id, x: 200, y: 200, delayDays: "0", costImpact: "0", createdBy: me, status: "Open" });

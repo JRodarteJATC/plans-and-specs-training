@@ -5,7 +5,7 @@
 PT.team = (() => {
   const { esc, $, $$, h, toast, modal, fmtDateTime, today, download } = PT.util;
   const store = PT.store;
-  const SECTIONS = [["daily", "Daily reports (5 days)"], ["docs", "Material documents"], ["timesheets", "Time sheets"], ["tasks", "Tasks (3)"], ["rfis", "RFIs (3)"]];
+  const SECTIONS = [["daily", "Daily reports (5 days)"], ["docs", "Material documents"], ["timesheets", "Time sheets (5)"], ["safety", "Safety inspections (5) + JHA"], ["tasks", "Tasks (3)"], ["rfis", "RFIs (3)"]];
   const MAX = 4;
   const teamProjects = () => store.get().projects.filter((p) => p.team);
   const me = () => store.get().user.name;
@@ -229,6 +229,7 @@ PT.team = (() => {
     const cnt = (c, f = () => true) => (st[c] || []).filter((r) => r.projectId === p.id && f(r));
     const by = (n) => ({
       daily: cnt("reports", (r) => r.type === "Daily Report" && r.createdBy === n).length, ts: cnt("reports", (r) => r.type === "Time Sheet" && r.createdBy === n).length,
+      safety: cnt("reports", (r) => (r.type === "Daily Safety Inspection" || r.type === "Pre-Task Plan (JHA)") && r.createdBy === n).length,
       tasks: cnt("issues", (r) => r.type === "Task" && r.createdBy === n).length, rfis: cnt("rfis", (r) => r.createdBy === n).length,
       docs: cnt("docs", (d) => d.uploadedBy === n).length, mk: cnt("markups", (m) => m.createdBy === n).length,
     });
@@ -240,10 +241,10 @@ PT.team = (() => {
       <div class="row gap" style="justify-content:space-between;flex-wrap:wrap"><h2 style="margin:0">👥 ${esc(p.name)}${t.code && live.available() ? ` <span class="badge" title="Teammates who weren't invited can join with this code">Team code: ${esc(t.code)}</span>` : ""}</h2>
         <span>${isActive ? '<span class="badge st-Closed">Open now</span>' : `<button class="btn btn-sm" data-open="${p.id}">Open this project</button>`}
         ${isLive ? `<span class="badge st-Closed">● Live sync ${esc(live.status(p.id))}</span>` : ""}</span></div>
-      <table class="tbl"><thead><tr><th>Member</th><th>Daily reports</th><th>Time sheets</th><th>Docs</th><th>Tasks</th><th>RFIs</th><th>Markups</th><th></th></tr></thead><tbody>
-      ${t.members.map((n) => { const c = by(n), ins = PT.roster.isInstructorName(n); return `<tr><td><b>${esc(n)}</b>${n === me() ? " (you)" : ""}${ins ? ' <span class="badge">Instructor</span>' : ""}</td><td>${c.daily}</td><td>${c.ts}</td><td>${c.docs}</td><td>${c.tasks}</td><td>${c.rfis}</td><td>${c.mk}</td>
+      <table class="tbl"><thead><tr><th>Member</th><th>Daily reports</th><th>Time sheets</th><th>Safety</th><th>Docs</th><th>Tasks</th><th>RFIs</th><th>Markups</th><th></th></tr></thead><tbody>
+      ${t.members.map((n) => { const c = by(n), ins = PT.roster.isInstructorName(n); return `<tr><td><b>${esc(n)}</b>${n === me() ? " (you)" : ""}${ins ? ' <span class="badge">Instructor</span>' : ""}</td><td>${c.daily}</td><td>${c.ts}</td><td>${c.safety}</td><td>${c.docs}</td><td>${c.tasks}</td><td>${c.rfis}</td><td>${c.mk}</td>
         <td>${!inTeam || (ins && !store.isInstructor()) ? "" : n === me() ? (ins ? "" : `<button class="btn btn-sm" data-leave="${p.id}">Leave team</button>`) : `<button class="btn btn-sm" data-rm="${esc(n)}" data-p="${p.id}">Remove</button>`}</td></tr>`; }).join("")}
-      ${gone.map(([n, e]) => `<tr class="muted"><td><s>${esc(n)}</s></td><td colspan="7" class="small">${e.by === n ? "left the team" : "removed by " + esc(e.by || "a teammate")} ${fmtDateTime(e.at)}</td></tr>`).join("")}
+      ${gone.map(([n, e]) => `<tr class="muted"><td><s>${esc(n)}</s></td><td colspan="8" class="small">${e.by === n ? "left the team" : "removed by " + esc(e.by || "a teammate")} ${fmtDateTime(e.at)}</td></tr>`).join("")}
       </tbody></table>
       ${!inTeam ? `<p class="badge st-Open" style="display:block;white-space:normal">You are no longer on this team${myOut?.by && myOut.by !== me() ? ` (removed by ${esc(myOut.by)})` : ""}. Your own work is in your project “${esc(p.name)} – my work” and is graded on its own. ${myOut?.by === me() ? "Send your team file once (or keep live sync on) so your teammates see that you left." : "Ask a teammate to add you back if this was a mistake."}</p>` :
         students.length < MAX ? `<p><button class="btn btn-sm" data-add="${p.id}">+ Add a teammate</button></p>` : ""}
@@ -268,7 +269,7 @@ PT.team = (() => {
     const on = () => (store.get().settings.liveSync ||= {});
     const device = (() => { try { let d = localStorage.getItem("pt-device"); if (!d) { d = code(); localStorage.setItem("pt-device", d); } return d; } catch { return code(); } })();
     const conns = {}; // pid -> { col, unsub, status }
-    let fb = null, timer = null, warnedBig = false;
+    let fb = null, timer = null, warnedBig = false, warnedBigDoc = false;
     const loadScript = (src) => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("Live sync library could not load – check the internet connection")); document.head.appendChild(s); });
     async function firebase() {
       if (fb) return fb;
@@ -300,6 +301,10 @@ PT.team = (() => {
         const batch = fb.db.batch();
         for (const d of docs.slice(i, i + 300)) {
           if (d.coll === "sheets" && d.data.includes('"Practice set"')) continue; // every teammate loads the practice plans with one tap
+          if (d.data.length > 950000 && d.coll === "docs") { // big PDF: share its name (it still counts for the team); the file itself goes with the team file
+            const o = JSON.parse(d.data); d.data = JSON.stringify({ ...o, dataUrl: "", content: "", notSynced: true, size: o.size || Math.round(o.dataUrl?.length * 0.75) || 0 });
+            if (!warnedBigDoc) { toast(`“${o.name}” is too big for live sync – teammates see its name; send a team file to share the file itself`, "warn"); warnedBigDoc = true; }
+          }
           if (d.data.length > 950000) { if (!warnedBig) { toast("A plan sheet is too big for live sync – send it with the team file instead", "warn"); warnedBig = true; } continue; }
           batch.set(c.col.doc(docId(d.coll + "/" + d.id)), { coll: d.coll, id: d.id, data: d.data, by: device, at: new Date().toISOString(), st: serverTime() });
         }
@@ -314,6 +319,7 @@ PT.team = (() => {
         const obj = JSON.parse(d.data);
         if (d.coll === "projects") share.project = obj;
         else if (d.coll === "tombstones") share.tombstones[d.id] = obj;
+        else if (d.coll === "docs" && obj.notSynced && (store.get().docs || []).some((x) => x.id === obj.id && x.dataUrl)) continue; // keep the real file
         else (share.records[d.coll] ||= []).push(obj);
       }
       const s = store.mergeTeam(store.get(), share);

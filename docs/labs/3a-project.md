@@ -37,12 +37,12 @@ Your instructor may let you do the project as a team – each person takes secti
 
 ---
 
-## 1. Five days of Daily Reports – 45 pts
+## 1. Five days of Daily Reports – 29 pts
 **Daily Reports & Time Sheets → + Daily Report.** Make one for **5 different days** (change the date).
 
 | Section | What to put |
 |---|---|
-| Manpower | Trade/classification, company, number of workers, hours |
+| Manpower | Trade/classification, company, number of workers, hours (not graded, but a real report has it) |
 | **Work log** | What was installed today, where (area, grid lines), how much (squares, LF) |
 | **Material log** | One row per material: material, quantity, unit, supplier/ticket, where used. **+ Row** for more |
 | **Equipment log** | One row per piece of equipment: name, qty, hours used, notes |
@@ -52,28 +52,40 @@ Your instructor may let you do the project as a team – each person takes secti
 Click **Submit** (not only *Save draft*).
 
 ## 2. Documents for the materials – 10 pts
-Find the manufacturer's **product data sheets, spec sheets, brochures, SDS or installation guides** for the
-materials in your material log (search the internet). **Documents & Specs → Upload file**, folder
-**Materials**. Upload at least **2**. (PDF or image, 8 MB max each.)
+Find the manufacturer's **material specifications, brochures and product data sheets** for **every material** in
+your material logs (search the internet; use the manufacturer's own site). **Documents & Specs → Upload file**,
+folder **Materials**. One document per material (at least 3). (PDF or image, 8 MB max each.)
+A file over about 1 MB does not travel by live sync: your teammates see its name, and it still counts for the team.
 
-## 3. Time Sheet for each day – 15 pts
+## 3. Safety documentation – 26 pts
+
+### Time Sheet for each day (12 pts)
 **Daily Reports & Time Sheets → + Time Sheet**, **same date** as each daily report.
 One row per worker: name, classification, start, end, lunch (minutes) – hours fill in automatically –
 and cost code/task. Click **Submit**.
 
-## 4. Three Tasks – 20 pts
+### Daily Safety Inspection for each day (8 pts)
+**Daily Reports & Forms → + Daily Safety Inspection**, **same date** as each daily report. Mark every checklist item
+**OK**, **Not OK** or **N/A** and write a note for anything Not OK. Add a photo if it helps. Click **Submit**.
+
+### One Jobsite Hazard Analysis – JHA (6 pts)
+**Daily Reports & Forms → + Pre-Task Plan (JHA)**. Task: the whole project (for example *Reroof Building 20*).
+List **every step** of the job with its **hazard** and the **control** (how you prevent it) – at least **5**
+hazards that are specific to your site. **+ Row** for more. Add the PPE and the crew sign-off. Click **Submit**.
+
+## 4. Three Tasks – 17 pts
 Pin them on the plans: open a sheet, pick the **Issue** tool (`I`), click the spot. Then:
 
 - **Type: Task**
 - **Assigned to:** a team member
-- **Watching:** check **Juan Rodarte**
+- **Watching:** check **Juan Rodarte** (so he follows it)
 - Detailed **description** (what, where, why, what to do)
 - **Photo(s)** for reference – **+ Add photo**
 - **Delay (days)** and **Cost increase ($)** – enter **0** if there is none
 - **Markups on the plan** for the task (cloud, arrow, text, dimension…) → **Publish** them
   (select a markup → **Publish**, or **Publish all** in the side panel)
 
-## 5. Three RFIs to the instructor – 20 pts
+## 5. Three RFIs to the instructor – 18 pts
 **RFIs → + New RFI.** Ask *real* questions a roofer would have on this job (conflicts between plans, details
 and specs, missing information, field conditions).
 
@@ -93,8 +105,9 @@ and specs, missing information, field conditions).
 - [ ] 5 daily reports, 5 different days, all submitted
 - [ ] Each has work log, material log, equipment log, notes
 - [ ] Photos in 3+ daily reports
-- [ ] 2+ material documents uploaded
-- [ ] A time sheet for every daily-report day
+- [ ] A data sheet / spec / brochure for every material
+- [ ] A time sheet and a Daily Safety Inspection for every daily-report day
+- [ ] 1 JHA with every step, hazard and control (5+)
 - [ ] 3 tasks (Type: Task) – assigned, Juan Rodarte watching, description, photo, delay/cost, published markups
 - [ ] 3 RFIs sent to Juan Rodarte – due date, sent date, sheets referenced, published markups
 - [ ] Settings → 📤 Turn in (or Export backup → sent to instructor)
