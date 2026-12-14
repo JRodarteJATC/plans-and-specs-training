@@ -124,7 +124,7 @@ and specs, missing information, field conditions).
 
 ## Measurements a little off?
 
-Select the measurement (or line, path or area) on the sheet and type the real length – or the
-square feet for an area – in the **Length / Area** box, then tap **Set size**. The markup stretches
+Double-click (double-tap on the iPad) the measurement, line, path or area and type the real length – or the
+square feet for an area – in the small box, then tap **Set** (tap anywhere else to close it). The markup stretches
 or shrinks to match the sheet's scale. Measured answers in the quizzes and worksheets count when
 they are within 5% (areas drawn on the plans within 8%).

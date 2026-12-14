@@ -596,3 +596,24 @@ test("export for presentation builds a PowerPoint of the team's work", async ({ 
   require("fs").writeFileSync("test-results/presentation.pptx", Buffer.from(info.b, "base64"));
   expect(page.errors).toEqual([]);
 });
+
+test("double-click a measurement opens the length box", async ({ page }) => {
+  await page.goto(`/#/sheet/${await sheetId(page, "R-101")}`);
+  await page.waitForTimeout(400);
+  await page.click("[data-tool=measure]");
+  await dragSheet(page, [X(0), Y(0)], [X(96), Y(0)]);
+  await page.click("[data-tool=select]");
+  const [sx, sy] = await toScreen(page, X(48), Y(0));
+  await page.mouse.dblclick(sx, sy);
+  await expect(page.locator('#lenPop input')).toBeVisible();
+  // tapping anywhere else closes it without changing anything
+  await page.mouse.click(20, 400);
+  await expect(page.locator("#lenPop")).toHaveCount(0);
+  await page.mouse.dblclick(sx, sy);
+  await page.fill('#lenPop input', "100'");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#lenPop")).toHaveCount(0);
+  const m = await page.evaluate(() => PT.store.list("markups").filter((x) => x.type === "measure").pop());
+  expect(Math.abs(m.value - 100)).toBeLessThan(0.05);
+  expect(page.errors).toEqual([]);
+});

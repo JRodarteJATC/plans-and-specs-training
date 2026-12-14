@@ -222,3 +222,9 @@ dl.info { display: grid; grid-template-columns: 80px 1fr; gap: 6px; margin: 0 0 
 .answer-box { background: #eef6ee; border-left: 4px solid #2e9e44; padding: 8px 10px; margin: 4px 0 0; white-space: pre-wrap; }
 .len-box { margin: .4rem 0; }
 .len-box input { width: 8.5rem; }
+
+.len-pop { position: fixed; z-index: 60; width: 300px; background: #fff; border: 2px solid var(--blue, #1f6fd1); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.25); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.len-pop label { flex: 1; margin: 0; }
+.len-pop input { width: 100%; font-size: 18px; }
+.len-pop .small { flex-basis: 100%; }

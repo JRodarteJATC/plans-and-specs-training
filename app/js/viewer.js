@@ -322,6 +322,9 @@ PT.viewer = (() => {
           if (target.dataset.id) {
             const m = store.find("markups", target.dataset.id);
             if (m && m.type === "link" && !e.shiftKey) return followLink(m.target, m.url);
+            // double-click / double-tap (the overlay redraws after the first click, so the browser often never sends dblclick)
+            if (m && LENGTHY.includes(m.type) && V.lastTap?.id === m.id && Date.now() - V.lastTap.t < 450) { V.lastTap = null; select(m.id); lengthDialog(m, { x: e.clientX, y: e.clientY }); return; }
+            V.lastTap = { id: target.dataset.id, t: Date.now() };
             select(target.dataset.id);
             panStart = { x: e.clientX, y: e.clientY, tx: V.tx, ty: V.ty, moveMarkup: m, orig: JSON.stringify(m), sp: p };
             return;
@@ -389,6 +392,10 @@ PT.viewer = (() => {
       if (V.draft && ["area", "polylen"].includes(V.draft.type)) { e.preventDefault(); finishDraft(); return; }
       const g = e.target.closest("[data-id]"), m = g && store.find("markups", g.dataset.id);
       if (m && m.type === "text") editText(m);
+      else {
+        const mm = (m && m.type !== "text") ? m : (V.lastTap && Date.now() - V.lastTap.t < 800 ? store.find("markups", V.lastTap.id) : null);
+        if (mm && LENGTHY.includes(mm.type) && Date.now() - (V.lenDlgAt || 0) > 600) { e.preventDefault(); lengthDialog(mm, { x: e.clientX, y: e.clientY }); }
+      }
     });
 
   }
@@ -658,6 +665,34 @@ PT.viewer = (() => {
     const a = m.points[0], b = m.points[m.points.length - 1];
     return Math.hypot(b[0] - a[0], b[1] - a[1]) / s;
   }
+  /* Small box next to the markup (double-click / double-tap). Tap anywhere else to close it. */
+  function closeLenPop() { const p = document.getElementById("lenPop"); if (p) p.remove(); document.removeEventListener("pointerdown", lenPopOutside, true); }
+  function lenPopOutside(e) { const p = document.getElementById("lenPop"); if (p && !p.contains(e.target)) closeLenPop(); }
+  function lengthDialog(m, at) {
+    V.lenDlgAt = Date.now();
+    closeLenPop();
+    if (!verOf(m).scalePxPerFt) return toast("This sheet has no scale yet – use the Calibrate tool (⇔) first.", "warn");
+    select(m.id);
+    const area = m.type === "area", cur = lenOf(m);
+    const pop = document.createElement("form");
+    pop.id = "lenPop"; pop.className = "len-pop"; pop.noValidate = true;
+    pop.innerHTML = `<label>${area ? "Area (SF)" : "Length"} <input name="len" inputmode="decimal" value="${cur == null ? "" : area ? cur.toFixed(1) : esc(ftIn(cur))}" placeholder="${area ? "e.g. 2400" : "e.g. 24'-6&quot;"}"></label>
+      <button class="btn btn-sm btn-primary" type="submit">Set</button>
+      <div class="muted small">Type the real ${area ? "square feet" : "length"} from the plans. Tap anywhere else to close.</div>`;
+    document.body.appendChild(pop);
+    const x = Math.min(Math.max(8, (at?.x ?? innerWidth / 2) - 150), innerWidth - 316), y = Math.min(Math.max(8, (at?.y ?? innerHeight / 2) + 18), innerHeight - 130);
+    pop.style.left = x + "px"; pop.style.top = y + "px";
+    const inp = pop.querySelector("input");
+    pop.onsubmit = (e) => {
+      e.preventDefault();
+      const ok = area ? parseFloat(String(inp.value).replace(/[^\d.]/g, "")) > 0 : parseFtIn(inp.value) > 0;
+      if (!ok) return toast(area ? "Type the square feet, e.g. 2400" : "Could not read that length. Try 24'-6\" or 24.5", "warn");
+      closeLenPop(); setSize(m, inp.value);
+    };
+    pop.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeLenPop(); } };
+    document.addEventListener("pointerdown", lenPopOutside, true); // the tap that opened it has already passed the document
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  }
   function setSize(m, text) {
     const s = verOf(m).scalePxPerFt;
     if (!s) return toast("This sheet has no scale yet – use the Calibrate tool (⇔) first.", "warn");
@@ -856,7 +891,7 @@ PT.viewer = (() => {
         ${EDITABLE.includes(sel.type) ? `<p class="muted small">Drag the round grips on the sheet to move an end point or corner.</p>` : ""}
         ${LENGTHY.includes(sel.type) ? `<div class="len-box"><label>${sel.type === "area" ? "Area (SF)" : "Length"} <input id="selLen" inputmode="decimal" value="${esc(V.lenDraft?.id === sel.id ? V.lenDraft.v : sel.type === "area" ? (lenOf(sel) != null ? lenOf(sel).toFixed(1) : "") : (lenOf(sel) != null ? ftIn(lenOf(sel)) : ""))}" placeholder="${sel.type === "area" ? "e.g. 2400" : "e.g. 24'-6\""}"></label>
           <button class="btn btn-sm btn-primary" id="selLenSet">Set size</button>
-          <p class="muted small">Line a little off? Type the real ${sel.type === "area" ? "square feet" : "length"} from the plans and the markup ${sel.type === "area" ? "grows or shrinks" : "stretches or shrinks"} to match this sheet's scale.</p></div>` : ""}
+          <p class="muted small">Line a little off? Double-click (double-tap) it, or type the real ${sel.type === "area" ? "square feet" : "length"} here from the plans and the markup ${sel.type === "area" ? "grows or shrinks" : "stretches or shrinks"} to match this sheet's scale.</p></div>` : ""}
         ${sel.type === "count" ? `<p><b>${sel.points.length}</b> ${esc(sel.label || "items")}</p>` : ""}
         <label>Layer <select id="selLayer">${options(LAYERS, sel.layer)}</select></label>
         <div class="swatches">${COLORS.map((c) => `<button class="swatch ${c === sel.color ? "on" : ""}" data-c="${c}" style="background:${c}"></button>`).join("")}</div>
