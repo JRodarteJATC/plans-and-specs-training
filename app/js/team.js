@@ -155,6 +155,7 @@ PT.team = (() => {
   function page(root) {
     const tps = teamProjects(), active = store.project();
     root.innerHTML = `<div class="page-head"><h1>Team Project</h1><div class="actions">
+        ${store.project() ? `<button class="btn" id="pptBtn" title="Make PowerPoint slides of your team's work – opens in Keynote on the iPad">🎞 Export for presentation</button>` : ""}
         ${live.available() ? `<button class="btn" id="codeBtn">🔑 Join with a team code</button>` : ""}<button class="btn" id="joinBtn" title="Offline way: open a team file a teammate sent you">⤒ Join / sync with team files</button><button class="btn btn-primary" id="startBtn">+ Start a team project</button></div></div>
       ${live.available() && !store.isInstructor() ? `<div id="invites"></div>` : ""}
       <div class="card"><p><b>Work on the 3A PlanGrid Project as a team of 2–${MAX}.</b> One person starts the team project and sends the <b>team file</b>.
@@ -164,6 +165,7 @@ PT.team = (() => {
       ${store.isInstructor() && live.available() ? `<section class="card" id="allTeams"><h2>👨‍🏫 All class teams</h2><p class="muted small">Every team project with live sync shows here. Tap <b>Follow</b> to open it on this device – you're a member of every team and see their work live.</p><div id="dirList" class="muted">Loading…</div></section>` : ""}
       ${tps.length ? tps.map((p) => card(p, p.id === active?.id)).join("") : `<div class="card"><p class="muted">You're not on a team project yet. Start one, or open the team file a teammate sent you with <b>Join / sync</b>.</p></div>`}`;
     $("#codeBtn", root) && ($("#codeBtn", root).onclick = codeForm);
+    $("#pptBtn", root) && ($("#pptBtn", root).onclick = () => PT.present.exportDeck());
     const loadInvites = () => live.directory().then((list) => {
       const el = $("#invites", root); if (!el || !document.body.contains(el)) return;
       const mine = list.filter((d) => (d.members || []).includes(me()) && !(store.get().projects.find((p) => p.id === d.id && live.isOn(d.id)))

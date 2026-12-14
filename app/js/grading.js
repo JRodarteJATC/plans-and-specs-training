@@ -8,6 +8,8 @@ PT.grading = (() => {
   const A = PT.samples.answers;
   const X = (f) => 150 + f * 12.5, Y = (f) => 230 + f * 12.5;
   const r1 = (n) => Math.round(n * 10) / 10;
+  const MEASURE_PCT = 5;          // measured answers within this % count
+  const AREA_PCT = 0.08, COUNT_R = 40; // markup checks: area within 8%, count clicks within 40 units of the symbol
 
   /* ---------- key-based questions ---------- */
   function scoreQuestion(q, ans, k, pts) {
@@ -22,7 +24,9 @@ PT.grading = (() => {
       return { earned: r1(frac * pts), pts, status: frac === 1 ? "ok" : frac > 0 ? "partial" : "wrong" };
     }
     if (q.type === "num") {
-      const v = parseFloat(ans); const tol = k.pct ? Math.abs(k.v) * k.pct / 100 : (k.tol ?? 0);
+      const v = typeof ans === "number" ? ans : (PT.util.parseFtIn(String(ans).replace(/,/g, "")) ?? parseFloat(ans));
+      // questions measured on the plans: a reading a little off still counts (at least ±5%)
+      const tol = Math.max(k.pct ? Math.abs(k.v) * k.pct / 100 : (k.tol ?? 0), q.measured ? Math.abs(k.v) * MEASURE_PCT / 100 : 0);
       const ok = !isNaN(v) && Math.abs(v - k.v) <= tol + 1e-9;
       return { earned: ok ? pts : 0, pts, status: ok ? "ok" : "wrong" };
     }
@@ -39,7 +43,7 @@ PT.grading = (() => {
     if (!k) return "";
     if (q.type === "mc") return q.options[k.a];
     if (q.type === "multi") return k.a.map((i) => q.options[i]).join("; ");
-    if (q.type === "num") return `${k.v}${k.pct ? ` (±${k.pct}%)` : k.tol ? ` (±${k.tol})` : ""} ${q.unit || ""}`;
+    if (q.type === "num") return `${k.v}${q.measured ? ` (±${Math.max(MEASURE_PCT, k.pct || 0)}% measured)` : k.pct ? ` (±${k.pct}%)` : k.tol ? ` (±${k.tol})` : ""} ${q.unit || ""}`;
     return (k.model ? k.model + " — " : "") + "keywords: " + (k.kw || []).map((g) => g.join("/")).join(" + ");
   }
   const ansText = (q, a) => a === undefined ? "—" : q.type === "mc" ? q.options[a] : q.type === "multi" ? a.map((i) => q.options[i]).join("; ") : String(a);
@@ -179,9 +183,9 @@ PT.grading = (() => {
   }
 
   function finalPractical() {
-    const areaA = mk("R-101", (m) => m.type === "area" && m.value && Math.abs(m.value - 3840) / 3840 <= 0.03).length;
+    const areaA = mk("R-101", (m) => m.type === "area" && m.value && Math.abs(m.value - 3840) / 3840 <= AREA_PCT).length;
     const pts8 = A.penetrationPts(1);
-    const cnt = mk("R-101", (m) => m.type === "count" && m.points.length === pts8.length && pts8.every((q) => m.points.some((p) => Math.hypot(p[0] - q.x, p[1] - q.y) < 20))).length;
+    const cnt = mk("R-101", (m) => m.type === "count" && m.points.length === pts8.length && pts8.every((q) => m.points.some((p) => Math.hypot(p[0] - q.x, p[1] - q.y) < COUNT_R))).length;
     const cl = mk("R-101", (m) => m.type === "cloud"), tx = mk("R-101", (m) => m.type === "text");
     const iss = mine("issues").filter((i) => i.type !== "Punch");
     const bestIss = iss.map((i) => ({ i, s: (i.x != null) + !!(i.photoIds || []).length + !!i.assignee + !!i.dueDate })).sort((a, b) => b.s - a.s)[0]?.i;
@@ -300,5 +304,5 @@ PT.grading = (() => {
     return best;
   }
 
-  return { scoreSet, lab2, lab4, lab5, lab6, lab7, lab3app, finalPractical, rfiRubric, project3a };
+  return { scoreSet, lab2, lab4, lab5, lab6, lab7, lab3app, finalPractical, rfiRubric, project3a, _scoreQuestion: scoreQuestion };
 })();

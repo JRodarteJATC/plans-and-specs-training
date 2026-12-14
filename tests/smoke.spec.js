@@ -541,3 +541,58 @@ test("class roster: when the instructor renames a roster number, the Team page s
   await expect(page.locator(".person")).toHaveCount(before);
   expect(page.errors).toEqual([]);
 });
+
+test("length box: type the real length or area and the markup resizes to the sheet scale", async ({ page }) => {
+  await page.goto(`/#/sheet/${await sheetId(page, "R-101")}`);
+  await page.waitForTimeout(400);
+  await page.click("[data-tool=measure]");
+  await dragSheet(page, [X(0), Y(0)], [X(96), Y(0)]);              // a little short of the 100' parapet
+  await expect(page.locator("#selLen")).toBeVisible();
+  await page.fill("#selLen", "100'-0\"");
+  await page.click("#selLenSet");
+  const m = await page.evaluate(() => PT.store.list("markups").filter((x) => x.type === "measure").pop());
+  expect(Math.abs(m.value - 100)).toBeLessThan(0.05);
+  expect(await done(page)).toContain("measure_parapet");
+  // area: type square feet
+  await page.click("[data-tool=area]");
+  for (const [a, b] of [[60, 0], [98, 0], [98, 64], [60, 64]]) await clickSheet(page, X(a), Y(b));
+  await page.keyboard.press("Enter");
+  const area = await page.evaluate(() => PT.store.list("markups").filter((x) => x.type === "area").pop());
+  await page.evaluate((id) => PT.viewer.current() && document.querySelector(`[data-mk="${id}"]`)?.click(), area.id);
+  await page.fill("#selLen", "2560");
+  await page.click("#selLenSet");
+  const a2 = await page.evaluate((id) => PT.store.find("markups", id).value, area.id);
+  expect(Math.abs(a2 - 2560)).toBeLessThan(1);
+  // undo puts it back
+  await page.keyboard.press("Control+z");
+  expect(Math.abs(await page.evaluate((id) => PT.store.find("markups", id).value, area.id) - 2560)).toBeGreaterThan(5);
+  expect(page.errors).toEqual([]);
+});
+
+test("measured quiz answers a little off still count", async ({ page }) => {
+  await page.goto("/instructor.html");
+  const r = await page.evaluate(() => {
+    const q = { id: "x", type: "num", unit: "LF", measured: true }, q2 = { id: "y", type: "num", unit: "inches" };
+    const sc = PT.grading._scoreQuestion || null;
+    return sc ? [sc(q, 103, { v: 100 }, 1).status, sc(q, "98'-6\"", { v: 100 }, 1).status, sc(q, 110, { v: 100 }, 1).status, sc(q2, 7.5, { v: 8 }, 1).status] : null;
+  });
+  expect(r).toEqual(["ok", "ok", "wrong", "wrong"]);
+});
+
+test("export for presentation builds a PowerPoint of the team's work", async ({ page }) => {
+  await page.goto("/");
+  const info = await page.evaluate(async () => {
+    const S = PT.store, sheet = S.list("sheets").find((s) => s.number === "R-101");
+    S.add("issues", { type: "Task", title: "Re-flash RTU-4 curb", description: "Curb is too short for 8 inch base flashing on the low side. Raise curb.", assignee: "Ana", sheetId: sheet.id, x: 1000, y: 700, status: "Open", delayDays: 2, costImpact: "$450" });
+    S.add("rfis", { number: 1, subject: "RTU-4 curb height", question: "Detail 4/R-501 shows 8 inches of flashing but the taper leaves 5 inches. Which governs?", status: "Open", sentDate: "2026-12-15", dueDate: "2026-12-17", sheetIds: [sheet.id] });
+    S.add("reports", { type: "Daily Report", status: "Submitted", date: "2026-12-15", workPerformed: "Tore off Area A, installed polyiso", materials: [{ material: "Polyiso 2in", qty: 40, unit: "boards" }], crew: [{ trade: "Roofer", count: 5 }] });
+    S.add("reports", { type: "Daily Safety Inspection", status: "Submitted", date: "2026-12-15", area: "Roof Area A", checks: [{ item: "Warning line", result: "OK" }, { item: "Ladder tied off", result: "Not OK", note: "tied off at 9:10" }] });
+    S.add("reports", { type: "Pre-Task Plan (JHA)", status: "Submitted", date: "2026-12-15", task: "Tear-off", jha: [{ step: "Tear-off", hazard: "Falls at edge", control: "Warning line 6 ft, monitor" }] });
+    const { p, name } = await PT.present.build();
+    const b = await p.write({ outputType: "base64" });
+    return { name, b, slides: p.slides.length };
+  });
+  expect(info.slides).toBeGreaterThanOrEqual(8);
+  require("fs").writeFileSync("test-results/presentation.pptx", Buffer.from(info.b, "base64"));
+  expect(page.errors).toEqual([]);
+});

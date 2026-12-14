@@ -44,6 +44,7 @@ PT.viewer = (() => {
   let V = null; // current viewer state
 
   function sheetVersion(sheet, idx) { return sheet.versions[idx ?? sheet.current]; }
+  let RV = null; // version used by shapeSVG when drawing a sheet outside the open viewer
   function srcOf(ver) { return ver.src.kind === "sample" ? PT.samples.dataUrl(ver.src.key) : ver.src.dataUrl; }
 
   /* ================= open ================= */
@@ -647,6 +648,41 @@ PT.viewer = (() => {
     return null;
   }
 
+  /* ---------- type a length / area to resize a markup to the sheet scale ---------- */
+  const LENGTHY = ["measure", "polylen", "area", "line", "arrow"];
+  function pathPx(P) { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; }
+  function lenOf(m) {
+    const s = verOf(m).scalePxPerFt; if (!s || !m.points || m.points.length < 2) return null;
+    if (m.type === "area") return measureValue(m, s);
+    if (m.type === "polylen") return pathPx(m.points) / s;
+    const a = m.points[0], b = m.points[m.points.length - 1];
+    return Math.hypot(b[0] - a[0], b[1] - a[1]) / s;
+  }
+  function setSize(m, text) {
+    const s = verOf(m).scalePxPerFt;
+    if (!s) return toast("This sheet has no scale yet – use the Calibrate tool (⇔) first.", "warn");
+    const want = m.type === "area" ? parseFloat(String(text).replace(/[^\d.]/g, "")) : parseFtIn(text);
+    if (!want || want <= 0) return toast(m.type === "area" ? "Type the square feet, e.g. 2400" : "Could not read that length. Try 24'-6\" or 24.5", "warn");
+    const cur = lenOf(m); if (!cur) return toast("This markup is too short to resize – redraw it.", "warn");
+    pushUndo({ kind: "modify", id: m.id, before: JSON.parse(JSON.stringify(m)) });
+    const P = m.points;
+    if (m.type === "area") {
+      const k = Math.sqrt(want / cur), cx = P.reduce((t, p) => t + p[0], 0) / P.length, cy = P.reduce((t, p) => t + p[1], 0) / P.length;
+      m.points = P.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
+    } else if (m.type === "polylen") {
+      const k = want / cur, [x0, y0] = P[0];
+      m.points = P.map(([x, y]) => [x0 + (x - x0) * k, y0 + (y - y0) * k]);
+    } else {
+      const a = P[0], b = P[P.length - 1], px = Math.hypot(b[0] - a[0], b[1] - a[1]), t = (want * s) / px;
+      m.points = [a, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]];
+    }
+    if (MEASURES.includes(m.type)) m.value = measureValue(m, s);
+    store.log(`Set ${m.type} on ${V.sheet.number} to ${m.type === "area" ? want.toFixed(1) + " SF" : ftIn(want)}`);
+    store.event("measure_adjust", { sheetId: V.sheet.id, type: m.type });
+    store.emit(); renderOverlay(); renderSide();
+    toast(`Resized to ${m.type === "area" ? want.toFixed(1) + " SF" : ftIn(want)}`, "ok");
+  }
+
   /* ================= undo / redo ================= */
   function pushUndo(a) { V.undo.push(a); V.redo = []; }
   function undo() {
@@ -686,7 +722,7 @@ PT.viewer = (() => {
       const fs = 16, wpx = txt.length * fs * 0.6 + 12;
       return `<rect x="${x - wpx / 2}" y="${y - fs}" width="${wpx}" height="${fs + 8}" rx="4" fill="#fff" stroke="${color}" stroke-width="1.5"/><text x="${x}" y="${y + 2}" font-size="${fs}" font-weight="700" fill="${color}" text-anchor="middle" font-family="Arial">${esc(txt)}</text>`;
     };
-    const scale = V.ver.scalePxPerFt;
+    const scale = (RV || V.ver).scalePxPerFt;
     switch (m.type) {
       case "pen": case "highlighter": { const d = poly(P); return (m.type === "highlighter" ? `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>` : S(d)) + hit(d); }
       case "line": case "calibrate": { const d = poly(P); return S(d, m.type === "calibrate" ? `stroke-dasharray="8 6"` : "") + hit(d); }
@@ -818,6 +854,9 @@ PT.viewer = (() => {
         <p class="muted">By ${esc(sel.createdBy)} • ${PT.util.fmtDateTime(sel.createdAt)}</p>
         ${sel.value != null ? `<p><b>${sel.type === "area" ? sel.value.toFixed(1) + " SF" : ftIn(sel.value)}</b></p>` : ""}
         ${EDITABLE.includes(sel.type) ? `<p class="muted small">Drag the round grips on the sheet to move an end point or corner.</p>` : ""}
+        ${LENGTHY.includes(sel.type) ? `<div class="len-box"><label>${sel.type === "area" ? "Area (SF)" : "Length"} <input id="selLen" inputmode="decimal" value="${esc(V.lenDraft?.id === sel.id ? V.lenDraft.v : sel.type === "area" ? (lenOf(sel) != null ? lenOf(sel).toFixed(1) : "") : (lenOf(sel) != null ? ftIn(lenOf(sel)) : ""))}" placeholder="${sel.type === "area" ? "e.g. 2400" : "e.g. 24'-6\""}"></label>
+          <button class="btn btn-sm btn-primary" id="selLenSet">Set size</button>
+          <p class="muted small">Line a little off? Type the real ${sel.type === "area" ? "square feet" : "length"} from the plans and the markup ${sel.type === "area" ? "grows or shrinks" : "stretches or shrinks"} to match this sheet's scale.</p></div>` : ""}
         ${sel.type === "count" ? `<p><b>${sel.points.length}</b> ${esc(sel.label || "items")}</p>` : ""}
         <label>Layer <select id="selLayer">${options(LAYERS, sel.layer)}</select></label>
         <div class="swatches">${COLORS.map((c) => `<button class="swatch ${c === sel.color ? "on" : ""}" data-c="${c}" style="background:${c}"></button>`).join("")}</div>
@@ -882,6 +921,12 @@ PT.viewer = (() => {
       q("selGo") && (q("selGo").onclick = () => followLink(sel.target, sel.url));
       q("selIssue").onclick = () => { const p = sel.points[0]; PT.views.issueForm(null, { sheetId: V.sheet.id, x: p[0], y: p[1] }); };
       q("selDel").onclick = () => deleteMarkup(sel.id);
+      if (q("selLenSet")) {
+        const go = () => { const v = q("selLen").value; V.lenDraft = null; setSize(sel, v); };
+        q("selLen").oninput = (e) => { V.lenDraft = { id: sel.id, v: e.target.value }; }; // keep what they typed if the panel redraws
+        q("selLenSet").onclick = go;
+        q("selLen").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+      }
     }
   }
 
@@ -946,5 +991,32 @@ PT.viewer = (() => {
     c.toBlob((b) => { download(`${V.sheet.number}_Rev${V.ver.rev}_markups.png`, b); store.event("export", { what: "sheet_png" }); });
   }
 
-  return { open, refresh: () => { if (V && document.contains(V.root) && $("#overlay", V.root)) { renderOverlay(); renderSide(); } }, current: () => V, measureValue };
+  /* Picture of a sheet with its team markups (not personal ones), optionally cropped around a point
+     and with a pin. Used by "Export for presentation". Returns a JPEG data URL or null. */
+  async function sheetImage(sheetId, o = {}) {
+    const sheet = store.find("sheets", sheetId); if (!sheet) return null;
+    const ver = sheet.versions[sheet.current] || sheet.versions[sheet.versions.length - 1]; if (!ver) return null;
+    const prev = RV; RV = ver;
+    try {
+      const w = ver.w, hh = ver.h;
+      let s = store.list("markups").filter((m) => m.sheetId === sheetId && m.layer !== "personal").map((m) => shapeSVG(m, true)).join("");
+      if (o.pin) s += `<circle cx="${o.pin[0]}" cy="${o.pin[1]}" r="22" fill="#e8590c" stroke="#fff" stroke-width="6"/><circle cx="${o.pin[0]}" cy="${o.pin[1]}" r="60" fill="none" stroke="#e8590c" stroke-width="6"/>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hh}" viewBox="0 0 ${w} ${hh}">${s}</svg>`;
+      const full = document.createElement("canvas"); full.width = w; full.height = hh;
+      const ctx = full.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, hh);
+      try { ctx.drawImage(await loadImg(srcOf(ver)), 0, 0, w, hh); } catch (e) { console.warn(e); }
+      try { ctx.drawImage(await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)), 0, 0, w, hh); } catch (e) { console.warn(e); }
+      let [cx, cy, cw, ch] = [0, 0, w, hh];
+      if (o.around) {
+        cw = Math.min(w, o.size || 1400); ch = Math.min(hh, Math.round(cw * 0.62));
+        cx = Math.max(0, Math.min(w - cw, o.around[0] - cw / 2)); cy = Math.max(0, Math.min(hh - ch, o.around[1] - ch / 2));
+      }
+      const k = Math.min(1, 1800 / cw), out = document.createElement("canvas");
+      out.width = Math.round(cw * k); out.height = Math.round(ch * k);
+      out.getContext("2d").drawImage(full, cx, cy, cw, ch, 0, 0, out.width, out.height);
+      return { url: out.toDataURL("image/jpeg", 0.85), w: out.width, h: out.height, number: sheet.number, title: sheet.title };
+    } finally { RV = prev; }
+  }
+
+  return { sheetImage, open, refresh: () => { if (V && document.contains(V.root) && $("#overlay", V.root)) { renderOverlay(); renderSide(); } }, current: () => V, measureValue };
 })();

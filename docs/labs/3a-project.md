@@ -111,3 +111,20 @@ and specs, missing information, field conditions).
 - [ ] 3 tasks (Type: Task) – assigned, Juan Rodarte watching, description, photo, delay/cost, published markups
 - [ ] 3 RFIs sent to Juan Rodarte – due date, sent date, sheets referenced, published markups
 - [ ] Settings → 📤 Turn in (or Export backup → sent to instructor)
+
+## Presenting your project (Keynote on the iPad)
+
+1. Open **Team Project** and tap **🎞 Export for presentation**.
+2. On the iPad, the share sheet opens: pick **Keynote** (or save to Files and open it in Keynote).
+   The file is a PowerPoint (.pptx), so PowerPoint and Google Slides open it too.
+3. You get one slide for each task (with the plan sheet and pin), each RFI, the daily reports,
+   jobsite photos, safety inspections, the JHA and your material documents. Each slide has
+   speaker notes with what to talk about.
+4. Change the look, split the slides between teammates and practice before you present.
+
+## Measurements a little off?
+
+Select the measurement (or line, path or area) on the sheet and type the real length – or the
+square feet for an area – in the **Length / Area** box, then tap **Set size**. The markup stretches
+or shrinks to match the sheet's scale. Measured answers in the quizzes and worksheets count when
+they are within 5% (areas drawn on the plans within 8%).

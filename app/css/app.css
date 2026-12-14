@@ -220,3 +220,5 @@ dl.info { display: grid; grid-template-columns: 80px 1fr; gap: 6px; margin: 0 0 
 .roster-no { display: inline-block; min-width: 2.2em; background: var(--navy); color: #fff; border-radius: 6px; padding: 0 6px; font-size: .8rem; text-align: center; margin-right: 2px; }
 
 .answer-box { background: #eef6ee; border-left: 4px solid #2e9e44; padding: 8px 10px; margin: 4px 0 0; white-space: pre-wrap; }
+.len-box { margin: .4rem 0; }
+.len-box input { width: 8.5rem; }

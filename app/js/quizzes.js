@@ -767,30 +767,35 @@ PT.quizzes = (() => {
           "id": "a_area",
           "type": "num",
           "q": "Roof Area A (west parapet to area divider):",
+          "measured": true,
           "unit": "SF"
         },
         {
           "id": "a_sq",
           "type": "num",
           "q": "Roof Area A:",
+          "measured": true,
           "unit": "squares"
         },
         {
           "id": "b_area",
           "type": "num",
           "q": "Roof Area B (area divider to east parapet):",
+          "measured": true,
           "unit": "SF"
         },
         {
           "id": "b_sq",
           "type": "num",
           "q": "Roof Area B:",
+          "measured": true,
           "unit": "squares"
         },
         {
           "id": "t_sq",
           "type": "num",
           "q": "Total roof:",
+          "measured": true,
           "unit": "squares"
         },
         {
@@ -827,12 +832,14 @@ PT.quizzes = (() => {
           "id": "base",
           "type": "num",
           "q": "Base flashing – inside face of parapet:",
+          "measured": true,
           "unit": "LF"
         },
         {
           "id": "coping",
           "type": "num",
           "q": "Coping – outside face:",
+          "measured": true,
           "unit": "LF"
         },
         {
@@ -863,12 +870,14 @@ PT.quizzes = (() => {
           "id": "perim",
           "type": "num",
           "q": "Basement perimeter (outside of wall):",
+          "measured": true,
           "unit": "LF"
         },
         {
           "id": "wall",
           "type": "num",
           "q": "Wall waterproofing area:",
+          "measured": true,
           "unit": "SF"
         },
         {
@@ -881,6 +890,7 @@ PT.quizzes = (() => {
           "id": "drain",
           "type": "num",
           "q": "Footing drain length (path tool):",
+          "measured": true,
           "unit": "LF"
         },
         {
@@ -1416,7 +1426,7 @@ PT.quizzes = (() => {
         const ord = order(set.id, q);
         if (q.type === "mc") input = ord.map((k) => `<label class="check qopt"><input type="radio" name="${q.id}" value="${k}" ${String(a) === String(k) ? "checked" : ""}> ${esc(q.options[k])}</label>`).join("");
         else if (q.type === "multi") input = ord.map((k) => `<label class="check qopt"><input type="checkbox" name="${q.id}" value="${k}" ${(a || []).map(String).includes(String(k)) ? "checked" : ""}> ${esc(q.options[k])}</label>`).join("");
-        else if (q.type === "num") input = `<div class="row gap"><input type="number" step="any" name="${q.id}" value="${esc(a ?? "")}" style="width:9em"> <span class="muted">${esc(q.unit || "")}</span></div>`;
+        else if (q.type === "num") input = `<div class="row gap"><input type="number" step="any" name="${q.id}" value="${esc(a ?? "")}" style="width:9em"> <span class="muted">${esc(q.unit || "")}</span>${q.measured ? `<span class="muted small">Measured on the plans – answers within 5% count.</span>` : ""}</div>`;
         else input = `<textarea name="${q.id}" rows="2">${esc(a ?? "")}</textarea>`;
         return `<div class="qblock"><p><b>${i + 1}.</b> ${esc(q.q)} ${q.type === "multi" ? '<span class="muted small">(select all that apply)</span>' : ""}</p>${input}</div>`;
       }).join("")}

@@ -55,7 +55,7 @@
       const r = {
         name: me, classYear: state.user?.classYear || "", file, done, pct: Math.round((done / ALL.length) * 100), missions,
         parapet: par?.value ?? null, parapetOk: par ? Math.abs(par.value - A.parapetLength) <= 2 : false,
-        areaB: area?.value ?? null, areaOk: area ? Math.abs(area.value - A.roofAreaB) / A.roofAreaB <= 0.05 : false,
+        areaB: area?.value ?? null, areaOk: area ? Math.abs(area.value - A.roofAreaB) / A.roofAreaB <= 0.08 : false,
         pensOk: missions.count_pipes,
       };
 
