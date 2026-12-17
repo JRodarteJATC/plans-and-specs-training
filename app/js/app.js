@@ -22,7 +22,8 @@ PT.app = (() => {
     } else pn.textContent = p ? p.name : "";
     $("#userChip").textContent = PT.util.initials(s.user.name);
     $("#userChip").title = s.user.name;
-    $("#nav").innerHTML = NAV.map(([r, i, l]) => `<a href="#/${r}" data-r="${r}"><span class="ni">${i}</span><span class="nl">${l}</span>${counts[r] ? `<span class="count">${counts[r]}</span>` : ""}</a>`).join("");
+    $("#nav").innerHTML = NAV.map(([r, i, l]) => `<a href="#/${r}" data-r="${r}"><span class="ni">${i}</span><span class="nl">${l}</span>${counts[r] ? `<span class="count">${counts[r]}</span>` : ""}</a>`).join("")
+      + (store.isInstructor() ? `<a href="instructor.html" data-tab="pt-dashboard" class="nav-dash"><span class="ni">📊</span><span class="nl">Instructor Dashboard ↗</span></a>` : "");
     highlightNav();
   }
   function highlightNav() {

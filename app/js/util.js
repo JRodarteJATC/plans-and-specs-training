@@ -160,5 +160,22 @@ PT.util = (() => {
   const classOptions = (sel) => Object.entries(CLASS_WEEKS).map(([g, list]) =>
     `<optgroup label="${esc(g)}">${list.map((v) => `<option ${v === sel ? "selected" : ""}>${esc(v)}</option>`).join("")}</optgroup>`).join("");
 
-  return { CLASS_WEEKS, DEFAULT_CLASS, classOptions, uid, esc, today, nowIso, fmtDate, fmtDateTime, $, $$, h, toast, modal, confirmBox, options, download, toCSV, readFileAsDataURL, shrinkImage, ftIn, parseFtIn, initials };
+  /* The trainer and the Instructor Dashboard each live in their own tab. A link marked data-tab="name"
+     goes to that tab if it is already open (without reloading it, so loaded work stays), or opens it. */
+  window.name = /instructor\.html/.test(location.pathname) ? "pt-dashboard" : "pt-app";
+  function openTab(url, name) {
+    let w = null;
+    try { w = window.open("", name); } catch { }
+    if (!w) { window.open(url, "_blank"); return; }
+    let blank = true;
+    try { blank = !w.location.href || w.location.href === "about:blank"; } catch { blank = false; }
+    if (blank) w.location.href = url;
+    try { w.focus(); } catch { }
+  }
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[data-tab]"); if (!a) return;
+    e.preventDefault(); openTab(a.href, a.dataset.tab);
+  });
+
+  return { openTab, CLASS_WEEKS, DEFAULT_CLASS, classOptions, uid, esc, today, nowIso, fmtDate, fmtDateTime, $, $$, h, toast, modal, confirmBox, options, download, toCSV, readFileAsDataURL, shrinkImage, ftIn, parseFtIn, initials };
 })();

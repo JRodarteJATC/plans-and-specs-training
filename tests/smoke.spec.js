@@ -701,3 +701,19 @@ test("hyperlink: first tap selects it, Edit link changes where it goes, tap agai
   await expect.poll(() => page.evaluate(() => location.hash)).toContain(ids.r601);
   expect(page.errors).toEqual([]);
 });
+
+test("trainer and Instructor Dashboard open in their own tabs and switch back without reloading", async ({ page, context }) => {
+  await page.goto("/#/settings");
+  const [dash] = await Promise.all([context.waitForEvent("page"), page.click("a[data-tab=pt-dashboard]")]);
+  await dash.waitForLoadState();
+  expect(dash.url()).toContain("instructor.html");
+  await dash.evaluate(() => (window.__stay = 1));                      // proves the dashboard tab isn't reloaded later
+  const pages0 = context.pages().length;
+  await dash.click("a[data-tab=pt-app]");                               // back to the trainer: the existing tab, not a new one
+  await page.waitForTimeout(400);
+  expect(context.pages().length).toBe(pages0);
+  await page.click("a[data-tab=pt-dashboard]");                         // and to the dashboard again: same tab, still loaded
+  await page.waitForTimeout(400);
+  expect(context.pages().length).toBe(pages0);
+  expect(await dash.evaluate(() => window.__stay)).toBe(1);
+});

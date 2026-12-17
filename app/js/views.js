@@ -961,7 +961,7 @@ PT.views = (() => {
           <p class="small">No internet? Export everything to one file and e-mail it to your instructor.</p>
           <div class="row gap"><button class="btn ${PT.rfiLive?.enabled() ? "" : "btn-primary"}" id="expBtn">⤓ Export backup (.json)</button><button class="btn" id="impBtn">⤒ Import backup</button></div>
         </section>
-        <section class="card"><h2>Instructors</h2><p>Grade a whole class at once: load every apprentice's backup file, see auto-scored missions and takeoffs, read their RFIs and reports, and keep a gradebook.</p><a class="btn" href="instructor.html">Open Instructor Dashboard →</a></section>
+        <section class="card"><h2>Instructors</h2><p>Grade a whole class at once: load every apprentice's backup file, see auto-scored missions and takeoffs, read their RFIs and reports, and keep a gradebook.</p><a class="btn" href="instructor.html" data-tab="pt-dashboard">Open Instructor Dashboard →</a></section>
         <section class="card"><h2>Reset</h2><p>Start over with the original sample project. <b>This erases all your work.</b></p><button class="btn btn-danger" id="resetBtn">Reset training data</button></section>
       </div>`;
     $("#prof", root).onsubmit = (e) => {
