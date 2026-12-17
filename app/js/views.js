@@ -936,6 +936,15 @@ PT.views = (() => {
           } });
       }
       if (wantsInstr && s.user.instructor) { f.name = PT.roster.INSTRUCTOR.name; f.role = "Instructor"; }
+      // only names from the class list (the instructor changes the list itself with "Change Roster Names")
+      const pick = PT.roster.APPRENTICES.find((a) => a.name.toLowerCase() === String(f.name || "").trim().toLowerCase());
+      if (!wantsInstr) {
+        if (!pick) return toast("Pick your name from the class list (tap the name box to see it). Ask your instructor if your name isn't there.", "warn");
+        f.name = pick.name;
+      }
+      const oldName = s.user.name;
+      const moved = oldName && oldName !== "Apprentice" && oldName !== f.name && !PT.roster.isInstructorName(oldName) ? store.renameUser(oldName, f.name) : 0;
+      if (moved) toast(`Moved your work from "${oldName}" to ${f.name}`, "ok");
       s.user = { ...s.user, ...f, instructor: wantsInstr && !!s.user.instructor };
       const me = store.list("team").find((t) => t.name === f.name);
       if (!me) store.add("team", { name: f.name, role: f.role, company: f.company || "Central Valley JATC", email: f.email || "", phone: f.phone || "" });

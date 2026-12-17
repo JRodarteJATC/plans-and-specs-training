@@ -58,7 +58,7 @@ test("measure, area and count missions", async ({ page }) => {
 
 test("issue, RFI, daily report and compare", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Test Apprentice");
+  await page.fill("#prof input[name=name]", "Adrian Castillo");
   await page.click("#prof button.btn-primary");
 
   await page.goto(`/#/sheet/${await sheetId(page, "R-101")}`);
@@ -95,7 +95,7 @@ test("issue, RFI, daily report and compare", async ({ page }) => {
 
 test("instructor dashboard loads a backup file", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Dash Tester");
+  await page.fill("#prof input[name=name]", "Ricardo Mendoza");
   await page.click("#prof button.btn-primary");
   await page.waitForTimeout(300);
   const json = await page.evaluate(() => PT.store.exportJSON());
@@ -103,15 +103,15 @@ test("instructor dashboard loads a backup file", async ({ page }) => {
   const chooser = page.waitForEvent("filechooser");
   await page.click("#pickBtn");
   await (await chooser).setFiles({ name: "dash.json", mimeType: "application/json", buffer: Buffer.from(json) });
-  await expect(page.locator("[data-stu='dash tester']")).toBeVisible();
-  await page.click("[data-stu='dash tester']");
-  await expect(page.locator(".modal h2")).toHaveText("Dash Tester");
+  await expect(page.locator("[data-stu='ricardo mendoza']")).toBeVisible();
+  await page.click("[data-stu='ricardo mendoza']");
+  await expect(page.locator(".modal h2")).toHaveText("Ricardo Mendoza");
   expect(page.errors).toEqual([]);
 });
 
 test("quiz answered in app is auto-graded by the dashboard", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Quiz Tester");
+  await page.fill("#prof input[name=name]", "Samuel Vargas");
   await page.click("#prof button.btn-primary");
   await page.goto("/#/quiz/quiz2");
   for (let q = 1; q <= 7; q++) await page.check(`input[name='${q}'][value='0']`);
@@ -149,7 +149,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR
 
 test("3A project: daily report logs, time sheet, task watchers and RFI sent date", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Proj Tester");
+  await page.fill("#prof input[name=name]", "Marco Salazar");
   await page.click("#prof button.btn-primary");
 
   // Daily report with material + equipment logs, notes and a photo
@@ -174,7 +174,7 @@ test("3A project: daily report logs, time sheet, task watchers and RFI sent date
 
   // Time sheet
   await page.click("[data-new='Time Sheet']");
-  await page.fill(".modal input[name=w_name]", "Proj Tester");
+  await page.fill(".modal input[name=w_name]", "Marco Salazar");
   await page.fill(".modal input[name=w_classification]", "Apprentice – 2nd period");
   await page.fill(".modal input[name=w_start]", "06:00");
   await page.fill(".modal input[name=w_end]", "14:30");
@@ -205,7 +205,7 @@ test("3A project: daily report logs, time sheet, task watchers and RFI sent date
   }
   await page.click("#submitRpt");
 
-  const reps = await page.evaluate(() => PT.store.list("reports").filter((r) => r.createdBy === "Proj Tester"));
+  const reps = await page.evaluate(() => PT.store.list("reports").filter((r) => r.createdBy === "Marco Salazar"));
   const si = reps.find((r) => r.type === "Daily Safety Inspection"), jh = reps.find((r) => r.type === "Pre-Task Plan (JHA)");
   expect(si.checks.filter((c) => c.result).length).toBe(nItems);
   expect(si.checks[3]).toMatchObject({ result: "Not OK", note: "Ladder not tied off – tied off at 7:20" });
@@ -245,7 +245,7 @@ test("3A project: daily report logs, time sheet, task watchers and RFI sent date
 
   // Fill in the rest programmatically and check the dashboard rubric reaches 100
   await page.evaluate(() => {
-    const S = PT.store, me = "Proj Tester", sh = S.list("sheets").find((s) => s.number === "R-101");
+    const S = PT.store, me = "Marco Salazar", sh = S.list("sheets").find((s) => s.number === "R-101");
     const ph = S.list("photos")[0].id;
     for (let d = 2; d <= 5; d++) {
       const t0 = new Date(PT.util.today() + "T12:00:00"); t0.setDate(t0.getDate() - d); // four other days, never today's
@@ -354,7 +354,7 @@ test("text tool: edit existing text, and a lost pointer-up never blocks the othe
 
 test("RFI round trip: apprentice sends to instructor, instructor answers in dashboard, apprentice imports answer", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Rfi Tester");
+  await page.fill("#prof input[name=name]", "Tony Guzman");
   await page.click("#prof button.btn-primary");
   await page.goto("/#/rfis");
   await page.click("#newBtn");
@@ -615,5 +615,19 @@ test("double-click a measurement opens the length box", async ({ page }) => {
   await expect(page.locator("#lenPop")).toHaveCount(0);
   const m = await page.evaluate(() => PT.store.list("markups").filter((x) => x.type === "measure").pop());
   expect(Math.abs(m.value - 100)).toBeLessThan(0.05);
+  expect(page.errors).toEqual([]);
+});
+
+test("made-up name: only class-list names are accepted, and fixing the name moves the work over", async ({ page }) => {
+  // an older version let someone type any name
+  await page.evaluate(() => { const S = PT.store; S.get().user.name = "Bob Builder"; S.add("issues", { type: "Task", title: "Bob's task", createdBy: "Bob Builder", status: "Open" }); S.add("team", { name: "Bob Builder", role: "Apprentice", company: "x" }); S.emit(); });
+  await page.goto("/#/settings");
+  await page.fill('#prof input[name="name"]', "Sponge Bob");
+  await page.click('#prof button.btn-primary');
+  expect(await page.evaluate(() => PT.store.get().user.name)).toBe("Bob Builder"); // refused
+  await page.fill('#prof input[name="name"]', "adrian castillo");
+  await page.click('#prof button.btn-primary');
+  const r = await page.evaluate(() => ({ me: PT.store.get().user.name, task: PT.store.list("issues").find((i) => i.title === "Bob's task").createdBy, bob: PT.store.list("team").some((t) => t.name === "Bob Builder") }));
+  expect(r).toEqual({ me: "Adrian Castillo", task: "Adrian Castillo", bob: false });
   expect(page.errors).toEqual([]);
 });

@@ -379,6 +379,41 @@ PT.store = (() => {
     const deleted = a.deleted || b.deleted; // once the instructor deletes a team, it stays deleted
     return { members, memberLog: log, sections, ...(deleted ? { deleted } : {}) };
   }
+  /* Someone typed the wrong (or a made-up) name and then changed it: move everything they made
+     under the old name to the new one, on every project, and swap them on their teams.        */
+  function renameUser(oldName, newName) {
+    if (!oldName || !newName || oldName === newName) return 0;
+    const now = nowIso(); let n = 0;
+    const F = ["createdBy", "uploadedBy", "assignee", "assignedTo", "answeredBy", "by"];
+    for (const [k, v] of Object.entries(state)) {
+      if (!Array.isArray(v) || k === "projects" || k === "team") continue;
+      for (const r of v) {
+        if (!r || typeof r !== "object") continue;
+        let hit = false;
+        for (const f of F) if (r[f] === oldName) { r[f] = newName; hit = true; }
+        if (Array.isArray(r.watchers) && r.watchers.includes(oldName)) { r.watchers = [...new Set(r.watchers.map((w) => (w === oldName ? newName : w)))]; hit = true; }
+        for (const w of [...(r.workers || []), ...(r.attendees || [])]) if (w && typeof w === "object" && w.name === oldName) { w.name = newName; hit = true; }
+        if (hit) n++;
+      }
+    }
+    for (const t of state.team || []) {
+      if (t.name !== oldName) continue;
+      if ((state.team || []).some((x) => x.name === newName && x.projectId === t.projectId)) remove("team", t.id);
+      else t.name = newName;
+    }
+    for (const p of state.projects) {
+      if (!p.team || !(p.team.members || []).includes(oldName)) continue;
+      p.team.memberLog = { ...(p.team.memberLog || {}), [oldName]: { in: false, at: now, by: newName }, [newName]: { in: true, at: now, by: newName } };
+      p.team.members = [...new Set(p.team.members.map((m) => (m === oldName ? newName : m)))];
+      for (const k of Object.keys(p.team.sections || {})) if (p.team.sections[k] === oldName) p.team.sections[k] = newName;
+      if (p.team.createdBy === oldName) p.team.createdBy = newName;
+      p.updatedAt = now;
+    }
+    log(`Renamed ${oldName} to ${newName} (${n} item${n === 1 ? "" : "s"} moved)`);
+    emit();
+    return n;
+  }
+
   function setTeamMember(projectId, name, isIn) {
     const p = state.projects.find((x) => x.id === projectId); if (!p?.team || !name) return;
     const now = nowIso();
@@ -546,7 +581,7 @@ PT.store = (() => {
   // The Instructor Dashboard calls viewOnly() so nothing it does is ever written over this browser's saved project.
   function viewOnly(on = true) { readOnly = on; }
 
-  return { kvPut, kvGet, isInstructor, TEAM_COLLS, dropTeam, markTeamDeleted, shareFor, mergeTeam, setTeamMember, teamCheck, importMyWork, takeMyWork, newTeamProject, takeChanges, teamProjectIds, applyRfiAnswers, viewOnly, swap, init, get, pid, project, list, find, add, update, remove, nextNumber, onChange, emit, log, event, newProject, resetAll, exportJSON, importJSON, today };
+  return { renameUser, kvPut, kvGet, isInstructor, TEAM_COLLS, dropTeam, markTeamDeleted, shareFor, mergeTeam, setTeamMember, teamCheck, importMyWork, takeMyWork, newTeamProject, takeChanges, teamProjectIds, applyRfiAnswers, viewOnly, swap, init, get, pid, project, list, find, add, update, remove, nextNumber, onChange, emit, log, event, newProject, resetAll, exportJSON, importJSON, today };
 })();
 
 
