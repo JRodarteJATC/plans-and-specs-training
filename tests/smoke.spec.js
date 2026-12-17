@@ -58,7 +58,7 @@ test("measure, area and count missions", async ({ page }) => {
 
 test("issue, RFI, daily report and compare", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Adrian Castillo");
+  await page.selectOption("#prof select[name=name]", "Adrian Castillo");
   await page.click("#prof button.btn-primary");
 
   await page.goto(`/#/sheet/${await sheetId(page, "R-101")}`);
@@ -95,7 +95,7 @@ test("issue, RFI, daily report and compare", async ({ page }) => {
 
 test("instructor dashboard loads a backup file", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Ricardo Mendoza");
+  await page.selectOption("#prof select[name=name]", "Ricardo Mendoza");
   await page.click("#prof button.btn-primary");
   await page.waitForTimeout(300);
   const json = await page.evaluate(() => PT.store.exportJSON());
@@ -111,7 +111,7 @@ test("instructor dashboard loads a backup file", async ({ page }) => {
 
 test("quiz answered in app is auto-graded by the dashboard", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Samuel Vargas");
+  await page.selectOption("#prof select[name=name]", "Samuel Vargas");
   await page.click("#prof button.btn-primary");
   await page.goto("/#/quiz/quiz2");
   for (let q = 1; q <= 7; q++) await page.check(`input[name='${q}'][value='0']`);
@@ -149,7 +149,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR
 
 test("3A project: daily report logs, time sheet, task watchers and RFI sent date", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Marco Salazar");
+  await page.selectOption("#prof select[name=name]", "Marco Salazar");
   await page.click("#prof button.btn-primary");
 
   // Daily report with material + equipment logs, notes and a photo
@@ -354,7 +354,7 @@ test("text tool: edit existing text, and a lost pointer-up never blocks the othe
 
 test("RFI round trip: apprentice sends to instructor, instructor answers in dashboard, apprentice imports answer", async ({ page }) => {
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Tony Guzman");
+  await page.selectOption("#prof select[name=name]", "Tony Guzman");
   await page.click("#prof button.btn-primary");
   await page.goto("/#/rfis");
   await page.click("#newBtn");
@@ -408,8 +408,8 @@ test("long forms keep their buttons on screen (tablet) and the class roster is o
   await expect(page.locator(".note-made-up")).toContainText("made up");
   // profile: picking your name fills employer + practice e-mail
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", "Tony Guzman");
-  await page.dispatchEvent("#prof input[name=name]", "change");
+  await page.selectOption("#prof select[name=name]", "Tony Guzman");
+  await page.dispatchEvent("#prof select[name=name]", "change");
   await expect(page.locator("#prof input[name=company]")).toHaveValue("San Joaquin Roof & Deck Co.");
   await expect(page.locator("#prof input[name=email]")).toHaveValue("tony.guzman.roofer27@gmail.com");
   await page.click("#rndCo");
@@ -496,7 +496,7 @@ test("zooming in redraws the sheet sharp (practice plans from the PDF, sample sh
 });
 
 test("apprentices can't answer RFIs sent to the instructor; duplicate answers don't repeat", async ({ page }) => {
-  await page.goto("/#/settings"); await page.fill("#prof input[name=name]", "Luis Herrera"); await page.click("#prof button.btn-primary");
+  await page.goto("/#/settings"); await page.selectOption("#prof select[name=name]", "Luis Herrera"); await page.click("#prof button.btn-primary");
   await page.goto("/#/rfis"); await page.click("#newBtn");
   await page.fill(".modal input[name=subject]", "Curb height"); await page.fill(".modal textarea[name=question]", "Is 8 in. enough at RTU-4?");
   await page.selectOption(".modal select[name=assignedTo]", "Juan Rodarte"); await page.click("#sendNow");
@@ -607,7 +607,7 @@ test("double-click a measurement opens the length box", async ({ page }) => {
   await page.mouse.dblclick(sx, sy);
   await expect(page.locator('#lenPop input')).toBeVisible();
   // tapping anywhere else closes it without changing anything
-  await page.mouse.click(20, 400);
+  await page.locator("#sidePanel").click({ position: { x: 10, y: 10 } });
   await expect(page.locator("#lenPop")).toHaveCount(0);
   await page.mouse.dblclick(sx, sy);
   await page.fill('#lenPop input', "100'");
@@ -622,11 +622,16 @@ test("made-up name: only class-list names are accepted, and fixing the name move
   // an older version let someone type any name
   await page.evaluate(() => { const S = PT.store; S.get().user.name = "Bob Builder"; S.add("issues", { type: "Task", title: "Bob's task", createdBy: "Bob Builder", status: "Open" }); S.add("team", { name: "Bob Builder", role: "Apprentice", company: "x" }); S.emit(); });
   await page.goto("/#/settings");
-  await page.fill('#prof input[name="name"]', "Sponge Bob");
-  await page.click('#prof button.btn-primary');
-  expect(await page.evaluate(() => PT.store.get().user.name)).toBe("Bob Builder"); // refused
-  await page.fill('#prof input[name="name"]', "adrian castillo");
-  await page.click('#prof button.btn-primary');
+  await page.waitForTimeout(600); // let the "Set your name" mission toast redraw the page first
+  // the old name can stay (shown as not on the class list) ...
+  await expect(page.locator("#prof select[name=name] option:checked")).toHaveText("Bob Builder (not on the class list)");
+  // ... but a new made-up name is refused
+  await page.evaluate(() => { const o = new Option("Sponge Bob", "Sponge Bob", true, true); document.querySelector("#prof select[name=name]").add(o); });
+  await page.click("#prof button.btn-primary");
+  expect(await page.evaluate(() => PT.store.get().user.name)).toBe("Bob Builder");
+  await page.waitForTimeout(400);
+  await page.selectOption("#prof select[name=name]", "Adrian Castillo");
+  await page.click("#prof button.btn-primary");
   const r = await page.evaluate(() => ({ me: PT.store.get().user.name, task: PT.store.list("issues").find((i) => i.title === "Bob's task").createdBy, bob: PT.store.list("team").some((t) => t.name === "Bob Builder") }));
   expect(r).toEqual({ me: "Adrian Castillo", task: "Adrian Castillo", bob: false });
   expect(page.errors).toEqual([]);

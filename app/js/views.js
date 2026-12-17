@@ -891,8 +891,12 @@ PT.views = (() => {
       <div class="grid2">
         <section class="card"><h2>Your profile</h2>
           <form id="prof" class="form-grid">
-            <label>Your name <input name="name" list="rosterList" value="${esc(s.user.name)}" placeholder="Pick your name from the class list"></label>
-            <datalist id="rosterList">${PT.roster.APPRENTICES.map((a) => `<option value="${esc(a.name)}" label="#${a.no}">#${a.no} – ${esc(a.name)}</option>`).join("")}<option value="${esc(PT.roster.INSTRUCTOR.name)}" label="Instructor">Instructor – ${esc(PT.roster.INSTRUCTOR.name)}</option></datalist>
+            <label>Your name (roster number) <select name="name">
+              <option value="">— Pick your roster number —</option>
+              ${PT.roster.APPRENTICES.map((a) => `<option value="${esc(a.name)}" ${a.name === s.user.name ? "selected" : ""}>#${a.no} – ${esc(a.name)}</option>`).join("")}
+              <option value="${esc(PT.roster.INSTRUCTOR.name)}" ${PT.roster.isInstructorName(s.user.name) ? "selected" : ""}>Instructor – ${esc(PT.roster.INSTRUCTOR.name)}</option>
+              ${s.user.name && s.user.name !== "Apprentice" && !PT.roster.APPRENTICES.some((a) => a.name === s.user.name) && !PT.roster.isInstructorName(s.user.name) ? `<option value="${esc(s.user.name)}" selected>${esc(s.user.name)} (not on the class list)</option>` : ""}
+            </select></label>
             <label>Company (employer) <span class="row gap"><input name="company" list="coList" value="${esc(s.user.company || "")}" style="flex:1"><button type="button" class="btn btn-sm" id="rndCo" title="Pick a random practice company">🎲</button></span></label>
             <datalist id="coList">${PT.roster.COMPANIES.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
             <label>E-mail <span class="row gap"><input name="email" type="email" value="${esc(s.user.email || "")}" style="flex:1"><button type="button" class="btn btn-sm" id="rndEm" title="Make a practice e-mail">🎲</button></span></label>
@@ -939,8 +943,10 @@ PT.views = (() => {
       // only names from the class list (the instructor changes the list itself with "Change Roster Names")
       const pick = PT.roster.APPRENTICES.find((a) => a.name.toLowerCase() === String(f.name || "").trim().toLowerCase());
       if (!wantsInstr) {
-        if (!pick) return toast("Pick your name from the class list (tap the name box to see it). Ask your instructor if your name isn't there.", "warn");
-        f.name = pick.name;
+        // a name already on this device may stay (the instructor decides); new names must come from the list
+        if (!pick && f.name !== s.user.name) return toast("Pick your roster number from the class list. Ask your instructor if your name isn't there.", "warn");
+        if (!pick && (!f.name || f.name === "Apprentice")) return toast("Pick your roster number from the class list.", "warn");
+        if (pick) f.name = pick.name;
       }
       const oldName = s.user.name;
       const moved = oldName && oldName !== "Apprentice" && oldName !== f.name && !PT.roster.isInstructorName(oldName) ? store.renameUser(oldName, f.name) : 0;

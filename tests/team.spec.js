@@ -8,7 +8,7 @@ async function fresh(page, name) {
   await page.evaluate(() => new Promise((r) => { const q = indexedDB.deleteDatabase("plan-trainer"); q.onsuccess = q.onerror = q.onblocked = () => r(); }));
   await page.reload();
   await page.goto("/#/settings");
-  await page.fill("#prof input[name=name]", name);
+  await page.selectOption("#prof select[name=name]", name);
   await page.click("#prof button.btn-primary");
   await page.waitForTimeout(300);
 }
@@ -317,7 +317,7 @@ test("instructor mode: passcode, answer RFIs in the app, member of every team, f
 
   // instructor picks his name: wrong passcode first, then the right one
   await T.goto("/#/settings");
-  await T.fill("#prof input[name=name]", "Juan Rodarte"); await T.click("#prof button.btn-primary");
+  await T.selectOption("#prof select[name=name]", "Juan Rodarte"); await T.click("#prof button.btn-primary");
   await T.fill(".modal input[name=code]", "WRONG"); await T.click(".modal button[type=submit]");
   expect(await S(T, () => PT.store.isInstructor())).toBe(false);
   await T.fill(".modal input[name=code]", TEST_PASS); await T.click(".modal button[type=submit]");
@@ -459,7 +459,7 @@ test("instructor deletes a team: members get their work back, the team disappear
 
   // instructor: All class teams → Delete
   await T.goto("/#/settings");
-  await T.fill("#prof input[name=name]", "Juan Rodarte"); await T.click("#prof button.btn-primary");
+  await T.selectOption("#prof select[name=name]", "Juan Rodarte"); await T.click("#prof button.btn-primary");
   await T.fill(".modal input[name=code]", TEST_PASS); await T.click(".modal button[type=submit]");
   await expect.poll(() => S(T, () => PT.store.isInstructor())).toBe(true);
   await T.goto("/#/teamproject");
