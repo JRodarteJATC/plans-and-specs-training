@@ -59,7 +59,7 @@ PT.views = (() => {
     const all = sheetsSorted();
     const discs = [...new Set(all.map((s) => s.discipline).filter(Boolean))];
     const tags = [...new Set(all.flatMap((s) => s.tags || []))];
-    root.innerHTML = header("Sheets", `<button class="btn" id="ppBtn" title="Adds the 11-sheet JATC Training Center Roof Replacement practice set as its own project">📐 Load practice plans</button> <button class="btn btn-primary" id="upBtn">⤒ Upload sheets (PDF / image)</button>`) + `
+    root.innerHTML = header("Sheets", `<button class="btn" id="ppBtn" title="Adds the 11-sheet JATC Training Center Roof Replacement practice set as its own project">📐 Load practice plans</button> <button class="btn" id="rcBtn" title="Adds the 8-sheet Reedley College roofing plans (the PDF from Canvas, Day 3) – for the group project">🏫 Load Reedley College plans</button> <button class="btn btn-primary" id="upBtn">⤒ Upload sheets (PDF / image)</button>`) + `
       <div class="filters">
         <input type="search" id="fq" placeholder="Search sheet number or title…" value="${esc(sheetFilter.q)}">
         <select id="fd"><option value="">All disciplines</option>${options(discs, sheetFilter.disc)}</select>
@@ -88,6 +88,7 @@ PT.views = (() => {
     $("#ft", root).onchange = (e) => { sheetFilter.tag = e.target.value; draw(); };
     $("#upBtn", root).onclick = () => uploadSheets();
     $("#ppBtn", root).onclick = () => loadPracticePlans();
+    $("#rcBtn", root).onclick = () => loadReedley();
   }
 
   /* One-tap load of the practice plan set (fictional project at the JATC's own address).
@@ -127,10 +128,10 @@ PT.views = (() => {
 
   // The posted copy on GitHub Pages – used when the app is opened from a file, a different site, or the first try drops.
   const PRACTICE_ABS = "https://jrodartejatc.github.io/plans-and-specs-training/plans/jatc-training-center-practice-plans.pdf";
-  async function downloadPractice() {
+  async function downloadPractice(rel = PRACTICE.url, abs = PRACTICE_ABS) {
     const urls = [];
-    try { if (location.protocol !== "file:") urls.push(new URL(PRACTICE.url, location.href).href); } catch { }
-    urls.push(PRACTICE_ABS, PRACTICE_ABS + "?t=" + Date.now());
+    try { if (location.protocol !== "file:") urls.push(new URL(rel, location.href).href); } catch { }
+    urls.push(abs, abs + "?t=" + Date.now());
     let last;
     for (const u of [...new Set(urls)]) {
       try {
@@ -149,7 +150,8 @@ PT.views = (() => {
      was added download the PDF again, quietly, the first time a practice sheet is opened. */
   const PRACTICE_KEY = "practice-pdf";
   let practiceDoc = null, practiceRetryAt = 0;
-  function practicePdf() {
+  function practicePdf(set) {
+    if (set === "rc") return reedleyPdf();
     if (practiceDoc) return practiceDoc;
     if (Date.now() < practiceRetryAt) return Promise.reject(new Error("practice PDF not available yet"));
     const p = (async () => {
@@ -167,8 +169,87 @@ PT.views = (() => {
     p.catch((e) => { console.warn("practice PDF for sharp zoom:", e); if (practiceDoc === p) practiceDoc = null; practiceRetryAt = Date.now() + 60000; });
     return p;
   }
+  /* Reedley College roofing plans (public bid set) for the group project, posted with the app for a one-tap
+     load. If the download fails, the apprentice can pick the copy from Canvas, Day 3. The PDF is kept on the
+     device for sharp zooming. Sheet ids are the same on every device, so a team lines up.                  */
+  const REEDLEY = {
+    name: "Reedley College Roofing Replacement (practice plans)", number: "VOPS22-03352", address: "995 N. Reed Ave., Reedley, CA 93654",
+    file: "Reedley College - VOPS22-03352 - Plans.pdf", key: "reedley-pdf", tag: "Reedley set",
+    url: "plans/reedley-college-roofing-plans.pdf", abs: "https://jrodartejatc.github.io/plans-and-specs-training/plans/reedley-college-roofing-plans.pdf",
+    sheets: [["G000", "Cover Sheet – Project Information, Notes, Sheet Index", "Architectural"], ["A100", "Overall Campus Plan", "Architectural"],
+      ["A501", "Roof Plan – Demo – Bldg. 09, 13, 20, 35", "Roofing"], ["A502", "Roof Plan – Proposed – Bldg. 09, 13, 20, 35", "Roofing"],
+      ["A503", "Roof Plan – Demo and Proposed – Bldg. 18", "Roofing"], ["A800", "Details", "Roofing"], ["A801", "Details", "Roofing"], ["A802", "Details", "Roofing"]],
+  };
+  let reedleyDoc = null;
+  function reedleyPdf() {
+    if (reedleyDoc) return reedleyDoc;
+    const p = (async () => {
+      let buf = await store.kvGet(REEDLEY.key);
+      if (!buf || !(buf.byteLength > 100000)) { buf = await (await downloadPractice(REEDLEY.url, REEDLEY.abs)).arrayBuffer(); store.kvPut(REEDLEY.key, buf.slice(0)); }
+      const pdfjs = await loadPdfJs();
+      return pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+    })();
+    reedleyDoc = p; p.catch(() => { if (reedleyDoc === p) reedleyDoc = null; });
+    return p;
+  }
+  function loadReedley() {
+    const s = store.get();
+    const has = (pid) => s.sheets.some((sh) => sh.projectId === pid && (sh.tags || []).includes(REEDLEY.tag));
+    const cur = s.projects.find((p) => p.id === s.activeProjectId);
+    if (cur && has(cur.id)) return toast("The Reedley College plans are already in this project", "ok");
+    // an empty project (e.g. a new team project) gets the sheets; otherwise use/create the Reedley project
+    const target = cur && !s.sheets.some((sh) => sh.projectId === cur.id) ? cur : s.projects.find((p) => p.reedleyPlans && !p.team);
+    if (target && has(target.id)) { s.activeProjectId = target.id; store.emit(); PT.app.renderChrome(); location.hash = "#/sheets"; return toast("Switched to the Reedley College project", "ok"); }
+    if (reedleyBusy) return;
+    reedleyBusy = true;
+    toast("Downloading the Reedley College plans (9 MB)…");
+    downloadPractice(REEDLEY.url, REEDLEY.abs)
+      .then((blob) => addReedleyPages(new File([blob], REEDLEY.file, { type: "application/pdf" }), target))
+      .catch((e) => { console.warn("Reedley plans", e); reedleyPick(target, e); })
+      .finally(() => { reedleyBusy = false; });
+  }
+  let reedleyBusy = false;
+  // download blocked or cut short: pick the PDF saved from Canvas instead
+  function reedleyPick(target, err) {
+    const { el } = modal({ title: "Reedley College plans didn't download", cancelLabel: "Close",
+      body: `<p>${esc((err && err.message) || "The download didn't work")}. Try again, or load the copy from Canvas:</p>
+        <ol><li>In <b>Canvas, Day 3</b>, open <b>${esc(REEDLEY.file)}</b> (9 MB) and save / download it.</li>
+        <li style="margin-top:6px"><button type="button" class="btn btn-primary" id="rcPick">Choose the Reedley plans PDF</button></li></ol>
+        <p class="muted small">${target ? "The 8 sheets go into <b>" + esc(target.name) + "</b>." : "The 8 sheets go into a new project, Reedley College Roofing Replacement."}
+        On a team, each teammate loads the plans once on their own tablet – the same sheets line up for everyone.</p>` });
+    $("#rcPick", el).onclick = () => {
+      const inp = h(`<input type="file" accept="application/pdf,.pdf" hidden>`); document.body.appendChild(inp);
+      inp.onchange = async () => {
+        const f = inp.files[0]; inp.remove(); if (!f) return;
+        el.remove();
+        try { toast("Reading the Reedley College plans… (about 20 seconds)"); await addReedleyPages(f, target); }
+        catch (e) { console.warn(e); toast(e.message, "warn"); }
+      };
+      inp.click();
+    };
+  }
+  async function addReedleyPages(file, target) {
+    const s = store.get();
+    const pages = await fileToPages(file);
+    if (pages.length !== REEDLEY.sheets.length || Math.abs(pages[0].w / pages[0].h - 1.4) > 0.03)
+      throw new Error(`That isn't the Reedley College plans PDF (it should have ${REEDLEY.sheets.length} sheets). Pick "${REEDLEY.file}".`);
+    try { await store.kvPut(REEDLEY.key, await file.arrayBuffer()); reedleyDoc = null; } catch (e) { console.warn(e); }
+    const p = target || store.newProject(REEDLEY.name, REEDLEY.number, REEDLEY.address);
+    if (!p.team) p.reedleyPlans = true;
+    s.activeProjectId = p.id;
+    pages.forEach((pg, i) => {
+      const [number, title, discipline] = REEDLEY.sheets[i];
+      store.add("sheets", { id: `rc-${p.id}-${number}`, projectId: p.id, number, title, discipline, tags: [REEDLEY.tag], current: 0,
+        versions: [{ id: `rcv-${p.id}-${number}`, rev: "0", set: "Bid Set", date: "2022-10-12", src: { kind: "image", dataUrl: pg.dataUrl }, w: pg.w, h: pg.h, ppi: pg.ppi || null, scalePxPerFt: null, links: [] }] });
+    });
+    store.log(`Loaded the Reedley College plans (${pages.length} sheets)`); store.event("upload_sheet", { count: pages.length, practice: true }); store.emit();
+    PT.app.renderChrome(); location.hash = "#/sheets"; PT.app.route && PT.app.route();
+    toast(`Reedley College plans loaded – ${pages.length} sheets. Set the scale with each sheet's graphic scale bar before measuring.`, "ok");
+  }
+
   // which page of the practice PDF a sheet version was made from (0 = not a practice sheet)
   function practicePage(sheet, ver) {
+    if (sheet && ver && String(sheet.id).startsWith("rc-") && String(ver.id).startsWith("rcv-")) { const id = String(ver.id); return REEDLEY.sheets.findIndex(([n]) => n === id.slice(id.lastIndexOf("-") + 1)) + 1; }
     if (!sheet || !ver || !String(sheet.id).startsWith("pp-") || !String(ver.id).startsWith("ppv-")) return 0;
     const id = String(ver.id), number = id.slice(id.lastIndexOf("-") + 1);
     return PRACTICE.sheets.findIndex(([n]) => n === number) + 1;
@@ -1069,5 +1150,5 @@ PT.views = (() => {
 
   const route = () => PT.app.route();
 
-  return { photoMarkup, dashboard, sheets, issues, punch: (root) => issues(root, true), rfis, submittals, photos, reports, documents, team, activity, settings, search, issueForm, rfiForm, addPhoto, photoViewer, uploadSheets, practicePdf, practicePage };
+  return { loadReedley, photoMarkup, dashboard, sheets, issues, punch: (root) => issues(root, true), rfis, submittals, photos, reports, documents, team, activity, settings, search, issueForm, rfiForm, addPhoto, photoViewer, uploadSheets, practicePdf, practicePage };
 })();

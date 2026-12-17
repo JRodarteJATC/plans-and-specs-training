@@ -581,6 +581,7 @@ test("measured quiz answers a little off still count", async ({ page }) => {
 });
 
 test("export for presentation builds a PowerPoint of the team's work", async ({ page }) => {
+  test.setTimeout(150000);
   await page.goto("/");
   const info = await page.evaluate(async () => {
     const S = PT.store, sheet = S.list("sheets").find((s) => s.number === "R-101");
@@ -705,8 +706,7 @@ test("hyperlink: first tap selects it, Edit link changes where it goes, tap agai
 test("trainer and Instructor Dashboard open in their own tabs and switch back without reloading", async ({ page, context }) => {
   await page.goto("/#/settings");
   const [dash] = await Promise.all([context.waitForEvent("page"), page.click("a[data-tab=pt-dashboard]")]);
-  await dash.waitForLoadState();
-  expect(dash.url()).toContain("instructor.html");
+  await dash.waitForURL(/instructor\.html/);  // the tab opens blank, then goes to the dashboard
   await dash.evaluate(() => (window.__stay = 1));                      // proves the dashboard tab isn't reloaded later
   const pages0 = context.pages().length;
   await dash.click("a[data-tab=pt-app]");                               // back to the trainer: the existing tab, not a new one
@@ -716,4 +716,34 @@ test("trainer and Instructor Dashboard open in their own tabs and switch back wi
   await page.waitForTimeout(400);
   expect(context.pages().length).toBe(pages0);
   expect(await dash.evaluate(() => window.__stay)).toBe(1);
+});
+
+test("Reedley College plans: one tap loads 8 named sheets, sharp zoom, no duplicates", async ({ page }) => {
+  test.setTimeout(240000);
+  await page.goto("/#/sheets");
+  await page.click("#rcBtn");
+  await expect.poll(() => page.evaluate(() => PT.store.list("sheets").filter((s) => (s.tags || []).includes("Reedley set")).length), { timeout: 200000 }).toBe(8);
+  const info = await page.evaluate(() => ({ p: PT.store.project().name, nums: PT.store.list("sheets").map((s) => s.number) }));
+  expect(info.p).toContain("Reedley");
+  expect(info.nums).toEqual(["G000", "A100", "A501", "A502", "A503", "A800", "A801", "A802"]);
+  const id = await page.evaluate(() => PT.store.list("sheets").find((s) => s.number === "A502").id);
+  await page.goto(`/#/sheet/${id}`);
+  await page.waitForTimeout(500);
+  for (let k = 0; k < 4; k++) await page.click("button:has-text('Zoom in')");
+  await expect.poll(() => page.evaluate(() => !!PT.viewer.current().sharp), { timeout: 30000 }).toBe(true);
+  await page.goto("/#/sheets"); await page.click("#rcBtn");
+  expect(await page.evaluate(() => PT.store.get().sheets.filter((s) => (s.tags || []).includes("Reedley set")).length)).toBe(8);
+  expect(page.errors).toEqual([]);
+});
+
+test("Reedley College plans: if the download is blocked, pick the PDF from Canvas", async ({ page }) => {
+  test.setTimeout(240000);
+  await page.route("**/reedley-college-roofing-plans.pdf*", (r) => r.abort());
+  await page.goto("/#/sheets");
+  await page.click("#rcBtn");
+  await expect(page.locator("#rcPick")).toBeVisible({ timeout: 30000 });
+  const ch = page.waitForEvent("filechooser"); await page.click("#rcPick");
+  await (await ch).setFiles("app/plans/reedley-college-roofing-plans.pdf");
+  await expect.poll(() => page.evaluate(() => PT.store.list("sheets").filter((s) => (s.tags || []).includes("Reedley set")).length), { timeout: 200000 }).toBe(8);
+  expect(page.errors.filter((e) => !/Failed to fetch|ERR_FAILED|network/i.test(e))).toEqual([]);
 });

@@ -223,7 +223,7 @@ PT.rfiLive = (() => {
   // everyone and the dashboard doesn't need them to grade.
   async function turnIn(state) {
     const s = JSON.parse(JSON.stringify(state));
-    for (const sh of s.sheets || []) if ((sh.tags || []).includes("Practice set")) for (const v of sh.versions || []) if (v.src?.dataUrl) { v.src = { kind: "image", dataUrl: "", stripped: true }; }
+    for (const sh of s.sheets || []) if ((sh.tags || []).some((t) => t === "Practice set" || t === "Reedley set")) for (const v of sh.versions || []) if (v.src?.dataUrl) { v.src = { kind: "image", dataUrl: "", stripped: true }; }
     const json = JSON.stringify(s), CH = 900000, n = Math.max(1, Math.ceil(json.length / CH));
     const { db } = await col();
     const c = db.collection("teams").doc(TURNIN).collection("records"), slug = slugOf(s.user?.name), at = new Date().toISOString(), by = s.user?.name || "";

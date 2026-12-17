@@ -107,7 +107,7 @@ PT.viewer = (() => {
     img.src = srcOf(V.ver);
     sizeStage();
     const ss = sharpSource(V);
-    if (ss && ss.kind === "pdf") PT.views.practicePdf().then(scheduleSharp, () => { }); // have the drawing ready before the first zoom
+    if (ss && ss.kind === "pdf") PT.views.practicePdf(ss.set).then(scheduleSharp, () => { }); // have the drawing ready before the first zoom
 
     $("#verSel", root).onchange = (e) => { location.hash = `#/sheet/${sheet.id}/v/${e.target.value}`; };
     $("#cmpBtn", root).onclick = openCompare;
@@ -148,7 +148,7 @@ PT.viewer = (() => {
   function sharpSource(v) {
     if (v.ver.src.kind === "sample") return { kind: "svg", key: v.ver.src.key };
     const page = PT.views && PT.views.practicePage ? PT.views.practicePage(v.sheet, v.ver) : 0;
-    return page ? { kind: "pdf", page } : null;
+    return page ? { kind: "pdf", page, set: String(v.sheet.id).startsWith("rc-") ? "rc" : "tc" } : null;
   }
   function dropSharp(v = V) {
     if (!v) return;
@@ -197,7 +197,7 @@ PT.viewer = (() => {
       if (tok !== v.sharpTok) return;
       ctx.drawImage(im, 0, 0, cw, ch);
     } else {
-      const doc = await PT.views.practicePdf(); if (tok !== v.sharpTok) return;
+      const doc = await PT.views.practicePdf(src.set); if (tok !== v.sharpTok) return;
       const page = await doc.getPage(src.page); if (tok !== v.sharpTok) return;
       const vp0 = page.getViewport({ scale: 1 });
       if (Math.abs(vp0.width / vp0.height - v.ver.w / v.ver.h) > 0.01) return; // not the drawing this sheet was made from
@@ -720,7 +720,7 @@ PT.viewer = (() => {
     if (MEASURES.includes(m.type)) m.value = measureValue(m, s);
     store.log(`Set ${m.type} on ${V.sheet.number} to ${m.type === "area" ? want.toFixed(1) + " SF" : ftIn(want)}`);
     store.event("measure_adjust", { sheetId: V.sheet.id, type: m.type });
-    store.emit(); renderOverlay(); renderSide();
+    store.emit(); renderOverlay(); V.forceSide = true; try { renderSide(); } finally { V.forceSide = false; }
     toast(`Resized to ${m.type === "area" ? want.toFixed(1) + " SF" : ftIn(want)}`, "ok");
   }
 
@@ -887,6 +887,9 @@ PT.viewer = (() => {
   function renderSide() {
     if (!V) return;
     const el = $("#sidePanel", V.root); if (!el) return;
+    // don't redraw the panel under someone typing in it (a teammate's sync or a mission toast would wipe the box)
+    const ae = document.activeElement;
+    if (ae && el.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && !V.forceSide) { V.sideDirty = true; if (!ae.dataset.sideWatch) { ae.dataset.sideWatch = 1; ae.addEventListener("blur", () => setTimeout(() => { if (V && V.sideDirty) { V.sideDirty = false; renderSide(); } }, 0), { once: true }); } return; }
     const tabs = [["markups", "Markups"], ["issues", "Issues"], ["info", "Info"]];
     let body = "";
     const sel = V.selected && store.find("markups", V.selected);

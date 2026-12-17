@@ -302,7 +302,7 @@ PT.team = (() => {
       for (let i = 0; i < docs.length; i += 300) {
         const batch = fb.db.batch();
         for (const d of docs.slice(i, i + 300)) {
-          if (d.coll === "sheets" && d.data.includes('"Practice set"')) continue; // every teammate loads the practice plans with one tap
+          if (d.coll === "sheets" && (d.data.includes('"Practice set"') || d.data.includes('"Reedley set"'))) continue; // every teammate loads the practice plans with one tap
           if (d.data.length > 950000 && d.coll === "docs") { // big PDF: share its name (it still counts for the team); the file itself goes with the team file
             const o = JSON.parse(d.data); d.data = JSON.stringify({ ...o, dataUrl: "", content: "", notSynced: true, size: o.size || Math.round(o.dataUrl?.length * 0.75) || 0 });
             if (!warnedBigDoc) { toast(`“${o.name}” is too big for live sync – teammates see its name; send a team file to share the file itself`, "warn"); warnedBigDoc = true; }
