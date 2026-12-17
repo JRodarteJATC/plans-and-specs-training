@@ -636,3 +636,23 @@ test("made-up name: only class-list names are accepted, and fixing the name move
   expect(r).toEqual({ me: "Adrian Castillo", task: "Adrian Castillo", bob: false });
   expect(page.errors).toEqual([]);
 });
+
+test("instructor dashboard loads only this week's turn-ins unless you pick more", async ({ page }) => {
+  const stub = `;(() => { const now = new Date(), old = new Date(Date.now() - 40 * 864e5);
+    const mk = (name, at) => ({ slug: name.toLowerCase().replace(/\\W+/g, "-"), name, classYear: "3A", at: at.toISOString(), chunks: 1, size: 1 });
+    const subs = [mk("Adrian Castillo", now), mk("Old Class Person", old)];
+    Object.assign(PT.rfiLive, { enabled: () => true, startInstructor: () => {}, turnIns: async () => subs,
+      fetchTurnIn: async (s) => { const st = JSON.parse(window.__base); st.user = { ...st.user, name: s.name, classYear: "3A" }; return st; } }); })();`;
+  await page.route("**/js/rfi-live.js*", async (r) => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()) + stub }); });
+  await page.goto("/");
+  const base = await page.evaluate(() => PT.store.exportJSON());
+  await page.goto("/instructor.html");
+  await page.evaluate((b) => { localStorage.removeItem("pt-instr-range"); window.__base = b; }, base);
+  await page.click("#cloudBtn");
+  await expect(page.locator("#main")).toContainText("Adrian Castillo");
+  await expect(page.locator("#main")).not.toContainText("Old Class Person");
+  await page.selectOption("#rangeSel", "all");
+  await expect(page.locator("#main")).toContainText("Old Class Person");
+  await page.selectOption("#rangeSel", "week");
+  await expect(page.locator("#main")).not.toContainText("Old Class Person");
+});

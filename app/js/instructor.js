@@ -131,17 +131,31 @@
     if (i >= 0) students[i] = rec; else students.push(rec);
   }
   // apprentices who used "📤 Turn in" – no files needed
+  /* Which turn-ins to load: only this week's class by default (older classes stay in the cloud). */
+  let range = load("pt-instr-range", "week");
+  function rangeStart(r = range) {
+    if (r === "all") return null;
+    const d = new Date(); d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // Monday of this week
+    if (r === "2w") d.setDate(d.getDate() - 7);
+    return d;
+  }
+  const RANGES = [["week", "This week's class"], ["2w", "This week and last week"], ["all", "Everyone (all classes)"]];
   async function loadTurnIns() {
     const b = $("#cloudBtn"); if (b) { b.disabled = true; b.textContent = "Loading turned-in work…"; }
     try {
       const subs = await PT.rfiLive.turnIns();
-      let n = 0;
+      const from = rangeStart();
+      students = students.filter((x) => !String(x.file || "").startsWith("turned in")); // reload online work fresh for the chosen weeks
+      let n = 0, older = 0;
       for (const sub of subs) {
+        if (from && !(new Date(sub.at) >= from)) { older++; continue; }
         if (classFilter && sub.classYear && sub.classYear !== classFilter) continue;
         try { addState(await PT.rfiLive.fetchTurnIn(sub), `turned in ${fmtDateTime(sub.at)}`); n++; } catch (e) { toast(e.message, "warn"); }
       }
       regrade();
-      toast(n ? `Loaded ${n} turned-in apprentice${n === 1 ? "" : "s"}` : "Nobody has turned in online yet", n ? "ok" : "warn");
+      const note = older ? ` (${older} from earlier classes not loaded)` : "";
+      toast(n ? `Loaded ${n} turned-in apprentice${n === 1 ? "" : "s"}${note}` : `Nobody has turned in ${from ? "since " + from.toLocaleDateString() : "online"} yet${note}`, n ? "ok" : "warn");
     } catch (e) { toast("Couldn't load turned-in work (" + e.message + ")", "warn"); render(); }
   }
   async function addFiles(files) {
@@ -196,12 +210,13 @@
         </div></div>
       <div class="drop" id="drop">
         <p><b>Drag & drop files here</b> – every apprentice's backup <code>.json</code>, plus <code>grading-key.json</code> from the private instructor repo. <b>Grade on your own computer only</b> – the key stays in this browser until you click <i>Forget key</i>.</p>
-        ${PT.rfiLive?.enabled() ? `<button class="btn btn-primary" id="cloudBtn">☁ Load turned-in work</button> ` : ""}<button class="btn ${PT.rfiLive?.enabled() ? "" : "btn-primary"}" id="pickBtn">Choose files…</button>
+        ${PT.rfiLive?.enabled() ? `<button class="btn btn-primary" id="cloudBtn">☁ Load turned-in work</button> <select id="rangeSel" title="Which turn-ins to load">${RANGES.map(([v, l]) => `<option value="${v}" ${v === range ? "selected" : ""}>${l}${v !== "all" ? " (since " + rangeStart(v).toLocaleDateString() + ")" : ""}</option>`).join("")}</select> ` : ""}<button class="btn ${PT.rfiLive?.enabled() ? "" : "btn-primary"}" id="pickBtn">Choose files…</button>
         ${PT.rfiLive?.enabled() ? `<p class="small">Apprentices tap <b>Settings → 📤 Turn in</b> (it also happens by itself when they submit a quiz). Click <b>☁ Load turned-in work</b> to grade everyone – no files needed. Still drop <code>grading-key.json</code> here once.</p>` : ""}
         <p class="muted small">Read in this browser only – nothing is uploaded. Overrides and notes you type are saved in this browser; export the CSV for a permanent copy.</p>
       </div>
       ${students.length ? table() : howTo()}`;
     $("#cloudBtn") && ($("#cloudBtn").onclick = loadTurnIns);
+    $("#rangeSel") && ($("#rangeSel").onchange = (e) => { range = e.target.value; save("pt-instr-range", range); if (students.some((x) => String(x.file || "").startsWith("turned in"))) loadTurnIns(); });
     $("#pickBtn").onclick = () => { const inp = h(`<input type="file" accept=".json,application/json" multiple hidden>`); document.body.appendChild(inp); inp.onchange = () => { addFiles([...inp.files]); inp.remove(); }; inp.click(); };
     const drop = $("#drop");
     drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
