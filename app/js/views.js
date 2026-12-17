@@ -175,6 +175,12 @@ PT.views = (() => {
   const REEDLEY = {
     name: "Reedley College Roofing Replacement (practice plans)", number: "VOPS22-03352", address: "995 N. Reed Ave., Reedley, CA 93654",
     file: "Reedley College - VOPS22-03352 - Plans.pdf", key: "reedley-pdf", tag: "Reedley set",
+    docs: [["notice-to-bidders", "Notice to Bidders", "Reedley – Bid Documents"], ["introductory-information", "Introductory Information (table of contents)", "Reedley – Bid Documents"],
+      ["front-end-documents", "Front End Documents (contract, general conditions)", "Reedley – Bid Documents"], ["bid-response-file", "Bid Response File (bid form, allowances)", "Reedley – Bid Documents"],
+      ["q-and-a-memo-2022-10-18", "Q & A Memo, 10-18-2022", "Reedley – Bid Documents"],
+      ["div-01-general-requirements", "Specs – Division 01 General Requirements", "Reedley – Specifications"], ["div-02-site-work", "Specs – Division 02 Site Work", "Reedley – Specifications"],
+      ["div-06-wood-and-plastics", "Specs – Division 06 Wood and Plastics", "Reedley – Specifications"], ["div-07-thermal-and-moisture-protection", "Specs – Division 07 Thermal and Moisture Protection (roofing)", "Reedley – Specifications"],
+      ["addendum-01", "Addendum No. 01", "Reedley – Addendum and Appendix"], ["appendix-hazardous-materials", "Specs – E-Appendix (hazardous materials / asbestos)", "Reedley – Addendum and Appendix"]],
     url: "plans/reedley-college-roofing-plans.pdf", abs: "https://jrodartejatc.github.io/plans-and-specs-training/plans/reedley-college-roofing-plans.pdf",
     sheets: [["G000", "Cover Sheet – Project Information, Notes, Sheet Index", "Architectural"], ["A100", "Overall Campus Plan", "Architectural"],
       ["A501", "Roof Plan – Demo – Bldg. 09, 13, 20, 35", "Roofing"], ["A502", "Roof Plan – Proposed – Bldg. 09, 13, 20, 35", "Roofing"],
@@ -196,7 +202,7 @@ PT.views = (() => {
     const s = store.get();
     const has = (pid) => s.sheets.some((sh) => sh.projectId === pid && (sh.tags || []).includes(REEDLEY.tag));
     const cur = s.projects.find((p) => p.id === s.activeProjectId);
-    if (cur && has(cur.id)) return toast("The Reedley College plans are already in this project", "ok");
+    if (cur && has(cur.id)) { const n = addReedleyDocs(cur); store.emit(); return toast(n ? `Plans already here – added ${n} Reedley documents (Documents & Specs)` : "The Reedley College plans are already in this project", "ok"); }
     // an empty project (e.g. a new team project) gets the sheets; otherwise use/create the Reedley project
     const target = cur && !s.sheets.some((sh) => sh.projectId === cur.id) ? cur : s.projects.find((p) => p.reedleyPlans && !p.team);
     if (target && has(target.id)) { s.activeProjectId = target.id; store.emit(); PT.app.renderChrome(); location.hash = "#/sheets"; return toast("Switched to the Reedley College project", "ok"); }
@@ -228,6 +234,24 @@ PT.views = (() => {
       inp.click();
     };
   }
+  // The Reedley specs, addendum and bid documents: posted with the app, added as links (no big files to sync).
+  function addReedleyDocs(p) {
+    let n = 0;
+    for (const [slug, name, folder] of REEDLEY.docs) {
+      const id = `rcd-${p.id}-${slug}`;
+      if (store.get().docs.some((d) => d.id === id)) continue;
+      store.add("docs", { id, projectId: p.id, name, folder, kind: "pdf", url: `plans/reedley/${slug}.pdf`, seed: true, uploadedAt: "2022-10-12T08:00:00.000Z", uploadedBy: "Reedley College bid package" });
+      n++;
+    }
+    return n;
+  }
+  function loadReedleyDocs() {
+    const s = store.get(), p = store.project();
+    if (!p) return;
+    const n = addReedleyDocs(p); store.emit();
+    toast(n ? `Added ${n} Reedley College documents – specs, addendum and bid documents` : "The Reedley College documents are already here", "ok");
+    docFolder = "Reedley – Specifications"; PT.app.route && PT.app.route();
+  }
   async function addReedleyPages(file, target) {
     const s = store.get();
     const pages = await fileToPages(file);
@@ -242,9 +266,10 @@ PT.views = (() => {
       store.add("sheets", { id: `rc-${p.id}-${number}`, projectId: p.id, number, title, discipline, tags: [REEDLEY.tag], current: 0,
         versions: [{ id: `rcv-${p.id}-${number}`, rev: "0", set: "Bid Set", date: "2022-10-12", src: { kind: "image", dataUrl: pg.dataUrl }, w: pg.w, h: pg.h, ppi: pg.ppi || null, scalePxPerFt: null, links: [] }] });
     });
+    addReedleyDocs(p);
     store.log(`Loaded the Reedley College plans (${pages.length} sheets)`); store.event("upload_sheet", { count: pages.length, practice: true }); store.emit();
     PT.app.renderChrome(); location.hash = "#/sheets"; PT.app.route && PT.app.route();
-    toast(`Reedley College plans loaded – ${pages.length} sheets. Set the scale with each sheet's graphic scale bar before measuring.`, "ok");
+    toast(`Reedley College plans loaded – ${pages.length} sheets, plus the specs and addendum in Documents & Specs. Set the scale with each sheet's graphic scale bar before measuring.`, "ok");
   }
 
   // which page of the practice PDF a sheet version was made from (0 = not a practice sheet)
@@ -904,7 +929,7 @@ PT.views = (() => {
     const list = store.list("docs");
     const folders = [...new Set(list.map((d) => d.folder))].sort();
     const shown = list.filter((d) => !docFolder || d.folder === docFolder);
-    root.innerHTML = header("Documents & Specs", `<button class="btn btn-primary" id="upBtn">⤒ Upload file</button>`) + `
+    root.innerHTML = header("Documents & Specs", `<button class="btn" id="rcDocs" title="Reedley College specs, Addendum No. 01, appendix and bid documents">🏫 Load Reedley College documents</button> <button class="btn btn-primary" id="upBtn">⤒ Upload file</button>`) + `
       <div class="doc-layout">
         <nav class="folders"><a href="#" data-f="" class="${!docFolder ? "on" : ""}">📁 All files</a>${folders.map((f) => `<a href="#" data-f="${esc(f)}" class="${docFolder === f ? "on" : ""}">📁 ${esc(f)}</a>`).join("")}</nav>
         <div><input type="search" id="dq" placeholder="Search inside documents (e.g. mounting height)…">
@@ -922,6 +947,7 @@ PT.views = (() => {
     draw();
     $("#dq", root).oninput = (e) => draw(e.target.value);
     $$("[data-f]", root).forEach((a) => (a.onclick = (e) => { e.preventDefault(); docFolder = a.dataset.f; documents(root); }));
+    $("#rcDocs", root).onclick = () => loadReedleyDocs();
     $("#upBtn", root).onclick = () => {
       const inp = h(`<input type="file" hidden>`); document.body.appendChild(inp);
       inp.onchange = async () => {
@@ -942,6 +968,7 @@ PT.views = (() => {
       if (q) txt = txt.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`);
       body = `<pre class="doc-text">${txt}</pre>`;
     } else if (d.notSynced && !d.dataUrl) body = `<p>This file is on <b>${esc(d.uploadedBy || "a teammate")}</b>'s device. It is too big for live sync (${Math.round((d.size || 0) / 1e5) / 10} MB), so only its name was shared. It still counts for the team. To see it here, ask ${esc(d.uploadedBy || "them")} for a team file.</p>`;
+    else if (d.url) body = `<p><a class="btn btn-primary" href="${esc(d.url)}" target="_blank" rel="noopener">Open the PDF (new tab – best on a tablet)</a></p><iframe class="doc-frame" src="${esc(d.url)}"></iframe>`;
     else if (d.kind === "pdf") body = `<iframe class="doc-frame" src="${d.dataUrl}"></iframe>`;
     else if (/^data:image/.test(d.dataUrl)) body = `<img class="photo-big" src="${d.dataUrl}">`;
     else body = `<p>Preview not available. <a download="${esc(d.name)}" href="${d.dataUrl}">Download</a></p>`;

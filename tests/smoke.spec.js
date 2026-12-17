@@ -726,6 +726,15 @@ test("Reedley College plans: one tap loads 8 named sheets, sharp zoom, no duplic
   const info = await page.evaluate(() => ({ p: PT.store.project().name, nums: PT.store.list("sheets").map((s) => s.number) }));
   expect(info.p).toContain("Reedley");
   expect(info.nums).toEqual(["G000", "A100", "A501", "A502", "A503", "A800", "A801", "A802"]);
+  // the specs, addendum and bid documents come with them, and every file is really there
+  const docs = await page.evaluate(() => PT.store.list("docs").filter((d) => d.id.startsWith("rcd-")).map((d) => d.url));
+  expect(docs.length).toBe(11);
+  for (const u of docs) expect((await page.request.get(u)).status()).toBe(200);
+  await page.goto("/#/documents");
+  await page.click("text=Division 07");
+  await expect(page.locator(".modal iframe.doc-frame")).toHaveAttribute("src", /div-07/);
+  await page.locator(".modal [data-close]").first().click(); await page.click("#rcDocs");   // already there: no duplicates
+  expect(await page.evaluate(() => PT.store.list("docs").filter((d) => d.id.startsWith("rcd-")).length)).toBe(11);
   const id = await page.evaluate(() => PT.store.list("sheets").find((s) => s.number === "A502").id);
   await page.goto(`/#/sheet/${id}`);
   await page.waitForTimeout(500);
