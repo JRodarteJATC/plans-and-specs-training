@@ -570,7 +570,14 @@ PT.views = (() => {
   }
 
   function addPhoto(ctx = {}, cb) {
-    const inp = h(`<input type="file" accept="image/*" capture="environment" multiple hidden>`);
+    const { el: pick } = modal({
+      title: ctx.x != null ? "Add a photo here" : "Add a photo",
+      body: `<div class="row gap" style="flex-wrap:wrap"><button type="button" class="btn btn-primary" data-src="camera">📷 Take a photo</button><button type="button" class="btn" data-src="library">🖼 Choose from photos / files</button></div>
+        <p class="muted small">For practice, any picture works.</p>`,
+    });
+    $$("[data-src]", pick).forEach((b) => (b.onclick = () => { const cam = b.dataset.src === "camera"; pick.remove(); openPicker(cam); }));
+    function openPicker(camera) {
+    const inp = h(`<input type="file" accept="image/*" ${camera ? 'capture="environment"' : ""} multiple hidden>`);
     document.body.appendChild(inp);
     inp.onchange = async () => {
       const files = [...inp.files]; inp.remove(); if (!files.length) return;
@@ -593,6 +600,7 @@ PT.views = (() => {
       });
     };
     inp.click();
+    }
   }
 
   function photoViewer(id) {
@@ -603,10 +611,41 @@ PT.views = (() => {
       body: `<img class="photo-big" src="${p.dataUrl}"><p class="muted">${fmtDateTime(p.createdAt)} • ${esc(p.by || "")} ${(p.tags || []).map((t) => `<span class="badge">${esc(t)}</span>`).join(" ")}</p>
         <label>Caption <input name="caption" value="${esc(p.caption || "")}"></label>
         ${sh ? `<p><a href="#/sheet/${sh.id}/at/${Math.round(p.x)}/${Math.round(p.y)}" data-close>View on ${esc(sh.number)}</a></p>` : ""}`,
-      extraButtons: `<button type="button" class="btn btn-danger" id="delPh">Delete</button><a class="btn" download="photo-${id}.jpg" href="${p.dataUrl}">⤓ Download</a>`,
+      extraButtons: `<button type="button" class="btn" id="mkPh">✏️ Mark up</button><button type="button" class="btn btn-danger" id="delPh">Delete</button><a class="btn" download="photo-${id}.jpg" href="${p.dataUrl}">⤓ Download</a>`,
       onSubmit: (f) => { store.update("photos", id, { caption: f.caption }); route(); },
     });
+    $("#mkPh", el).onclick = () => { el.remove(); photoMarkup(id); };
     $("#delPh", el).onclick = () => U.confirmBox("Delete photo?", () => { store.remove("photos", id, "Deleted photo"); store.list("issues").forEach((i) => (i.photoIds = (i.photoIds || []).filter((x) => x !== id))); el.remove(); route(); PT.viewer.refresh(); });
+  }
+
+  /* Draw on a photo: freehand pen in a few colors, undo, save. The original is kept so it can be restored. */
+  function photoMarkup(id) {
+    const p = store.find("photos", id); if (!p) return;
+    const { el } = modal({
+      title: "Mark up photo", wide: true,
+      body: `<div class="row gap" style="flex-wrap:wrap;margin-bottom:6px">${["#e03131", "#f08c00", "#ffd43b", "#1f6fd1", "#ffffff", "#000000"].map((c, k) => `<button type="button" class="swatch ${k ? "" : "on"}" data-c="${c}" style="background:${c}"></button>`).join("")}
+          <button type="button" class="btn btn-sm" id="pmUndo">↶ Undo</button>${p.original ? '<button type="button" class="btn btn-sm" id="pmOrig">Restore original</button>' : ""}</div>
+        <div style="position:relative;touch-action:none"><canvas id="pmCan" style="width:100%;height:auto;display:block;border-radius:6px;touch-action:none"></canvas></div>
+        <p class="muted small">Draw with your finger or the mouse. Circle the problem, add an arrow, then Save.</p>`,
+      submitLabel: "Save markup",
+      onSubmit: () => {
+        const url = can.toDataURL("image/jpeg", 0.85);
+        store.update("photos", id, { dataUrl: url, original: p.original || p.dataUrl, markedUp: true });
+        store.event("photo_markup", {}); toast("Photo markup saved", "ok"); route(); PT.viewer.refresh();
+      },
+    });
+    const can = $("#pmCan", el), ctx = can.getContext("2d"), img = new Image();
+    let color = "#e03131", strokes = [], cur = null;
+    const redraw = () => { ctx.drawImage(img, 0, 0, can.width, can.height); for (const st of strokes) { ctx.strokeStyle = st.c; ctx.lineWidth = st.w; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath(); st.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); } };
+    img.onload = () => { const k = Math.min(1, 1600 / img.naturalWidth); can.width = Math.round(img.naturalWidth * k); can.height = Math.round(img.naturalHeight * k); redraw(); };
+    img.src = p.dataUrl;
+    const pt = (e) => { const r = can.getBoundingClientRect(); return [(e.clientX - r.left) * can.width / r.width, (e.clientY - r.top) * can.height / r.height]; };
+    can.onpointerdown = (e) => { e.preventDefault(); can.setPointerCapture(e.pointerId); cur = { c: color, w: Math.max(4, can.width / 200), pts: [pt(e)] }; strokes.push(cur); redraw(); };
+    can.onpointermove = (e) => { if (!cur) return; cur.pts.push(pt(e)); redraw(); };
+    can.onpointerup = can.onpointercancel = () => { cur = null; };
+    $$(".swatch", el).forEach((b) => (b.onclick = () => { color = b.dataset.c; $$(".swatch", el).forEach((x) => x.classList.toggle("on", x === b)); }));
+    $("#pmUndo", el).onclick = () => { strokes.pop(); redraw(); };
+    $("#pmOrig", el) && ($("#pmOrig", el).onclick = () => U.confirmBox("Put the original photo back (removes all markup)?", () => { store.update("photos", id, { dataUrl: p.original, original: null, markedUp: false }); el.remove(); route(); toast("Original photo restored", "ok"); }));
   }
 
   /* ============ DAILY REPORTS / FORMS ============ */
@@ -1030,5 +1069,5 @@ PT.views = (() => {
 
   const route = () => PT.app.route();
 
-  return { dashboard, sheets, issues, punch: (root) => issues(root, true), rfis, submittals, photos, reports, documents, team, activity, settings, search, issueForm, rfiForm, addPhoto, photoViewer, uploadSheets, practicePdf, practicePage };
+  return { photoMarkup, dashboard, sheets, issues, punch: (root) => issues(root, true), rfis, submittals, photos, reports, documents, team, activity, settings, search, issueForm, rfiForm, addPhoto, photoViewer, uploadSheets, practicePdf, practicePage };
 })();

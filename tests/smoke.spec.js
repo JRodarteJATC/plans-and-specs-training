@@ -164,8 +164,9 @@ test("3A project: daily report logs, time sheet, task watchers and RFI sent date
   await page.locator(".modal input[name=m_material]").nth(1).fill("Primer");
   await page.fill(".modal input[name=e_name]", "Hoist");
   await page.fill(".modal textarea[name=notes]", "GC moved the dumpster; lost 30 minutes of hoisting.");
-  const ch = page.waitForEvent("filechooser");
   await page.click("#rpAddPh");
+  const ch = page.waitForEvent("filechooser");
+  await page.click("[data-src=library]");
   await (await ch).setFiles({ name: "a.png", mimeType: "image/png", buffer: PNG });
   await page.fill(".modal input[name=caption]", "Cap sheet at RD-1");
   await page.locator(".modal button[type=submit]").last().click();
@@ -655,4 +656,48 @@ test("instructor dashboard loads only this week's turn-ins unless you pick more"
   await expect(page.locator("#main")).toContainText("Old Class Person");
   await page.selectOption("#rangeSel", "week");
   await expect(page.locator("#main")).not.toContainText("Old Class Person");
+});
+
+test("photo pin on a sheet (camera or library) and drawing on the photo", async ({ page }) => {
+  await page.goto(`/#/sheet/${await sheetId(page, "R-101")}`);
+  await page.waitForTimeout(400);
+  await page.click("[data-tool=photo]");
+  await clickSheet(page, X(30), Y(20));
+  await expect(page.locator("[data-src=camera]")).toBeVisible();
+  const ch = page.waitForEvent("filechooser");
+  await page.click("[data-src=library]");
+  await (await ch).setFiles({ name: "a.png", mimeType: "image/png", buffer: PNG });
+  await page.fill(".modal input[name=caption]", "Blister near RTU-2");
+  await page.locator(".modal button[type=submit]").last().click();
+  const ph = await page.evaluate(() => PT.store.list("photos").filter((p) => p.caption === "Blister near RTU-2").map((p) => [p.sheetId != null, p.x != null]));
+  expect(ph).toEqual([[true, true]]);
+  // mark up the photo
+  const id = await page.evaluate(() => PT.store.list("photos").find((p) => p.caption === "Blister near RTU-2").id);
+  await page.evaluate((id) => PT.views.photoViewer(id), id);
+  await page.click("#mkPh");
+  const can = page.locator("#pmCan"); await expect(can).toBeVisible();
+  const b = await can.boundingBox();
+  await page.mouse.move(b.x + 5, b.y + 5); await page.mouse.down(); await page.mouse.move(b.x + b.width - 5, b.y + b.height - 5, { steps: 5 }); await page.mouse.up();
+  await page.locator(".modal button[type=submit]").last().click();
+  const r = await page.evaluate((id) => { const p = PT.store.find("photos", id); return [p.markedUp, !!p.original, p.dataUrl !== p.original]; }, id);
+  expect(r).toEqual([true, true, true]);
+  expect(page.errors).toEqual([]);
+});
+
+test("hyperlink: first tap selects it, Edit link changes where it goes, tap again opens it", async ({ page }) => {
+  const ids = await page.evaluate(() => { const L = PT.store.list("sheets"); return { r101: L.find((s) => s.number === "R-101").id, r102: L.find((s) => s.number === "R-102").id, r601: L.find((s) => s.number === "R-601").id }; });
+  await page.evaluate(([ids, pts]) => PT.store.add("markups", { sheetId: ids.r101, type: "link", layer: "published", color: "#1f6fd1", points: pts, target: ids.r102, createdBy: "x" }), [ids, [[X(20), Y(10)], [X(40), Y(25)]]]);
+  await page.goto(`/#/sheet/${ids.r101}`);
+  await page.waitForTimeout(400);
+  await page.click("[data-tool=select]");
+  await clickSheet(page, X(30), Y(17));
+  await expect(page.locator("#selEditLink")).toBeVisible();      // selected, not opened
+  await page.click("#selEditLink");
+  await page.selectOption(".modal select[name=target]", ids.r601);
+  await page.locator(".modal button[type=submit]").last().click();
+  expect(await page.evaluate(() => PT.store.list("markups").find((m) => m.type === "link").target)).toBe(ids.r601);
+  await page.waitForTimeout(500);
+  await clickSheet(page, X(30), Y(17));                          // tap the selected link: opens it
+  await expect.poll(() => page.evaluate(() => location.hash)).toContain(ids.r601);
+  expect(page.errors).toEqual([]);
 });

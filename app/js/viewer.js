@@ -321,7 +321,8 @@ PT.viewer = (() => {
           if (target.dataset.photo) return PT.views.photoViewer(target.dataset.photo);
           if (target.dataset.id) {
             const m = store.find("markups", target.dataset.id);
-            if (m && m.type === "link" && !e.shiftKey) return followLink(m.target, m.url);
+            // a hyperlink you drew: first tap selects it (so it can be edited), a tap on the selected link opens it
+            if (m && m.type === "link" && !e.shiftKey && V.selected === m.id && !(V.lastTap?.id === m.id && Date.now() - V.lastTap.t < 450)) return followLink(m.target, m.url);
             // double-click / double-tap (the overlay redraws after the first click, so the browser often never sends dblclick)
             if (m && LENGTHY.includes(m.type) && V.lastTap?.id === m.id && Date.now() - V.lastTap.t < 450) { V.lastTap = null; select(m.id); lengthDialog(m, { x: e.clientX, y: e.clientY }); return; }
             V.lastTap = { id: target.dataset.id, t: Date.now() };
@@ -511,16 +512,21 @@ PT.viewer = (() => {
     });
   }
 
-  function chooseLink(d) {
+  function chooseLink(d, edit = false) {
     const sheets = store.list("sheets").filter((s) => s.id !== V.sheet.id).sort((a, b) => a.number.localeCompare(b.number));
     modal({
-      title: "Create hyperlink", body: `
-        <label>Link to sheet <select name="target"><option value="">— choose —</option>${sheets.map((s) => `<option value="${s.id}">${esc(s.number)} – ${esc(s.title)}</option>`).join("")}</select></label>
+      title: edit ? "Edit hyperlink" : "Create hyperlink", body: `
+        <label>Link to sheet <select name="target"><option value="">— choose —</option>${sheets.map((s) => `<option value="${s.id}" ${s.id === d.target ? "selected" : ""}>${esc(s.number)} – ${esc(s.title)}</option>`).join("")}</select></label>
         <p class="muted">…or link to a web address (spec, product data, video):</p>
-        <label>URL <input name="url" placeholder="https://"></label>`,
-      submitLabel: "Create link",
+        <label>URL <input name="url" placeholder="https://" value="${esc(d.url || "")}"></label>`,
+      submitLabel: edit ? "Save link" : "Create link",
       onSubmit: (f) => {
         if (!f.target && !f.url) { toast("Pick a sheet or enter a URL", "warn"); return false; }
+        if (edit) {
+          pushUndo({ kind: "modify", id: d.id, before: JSON.parse(JSON.stringify(d)) });
+          d.target = f.target || null; d.url = f.url || null;
+          store.log(`Edited hyperlink on ${V.sheet.number}`); store.emit(); renderOverlay(); renderSide(); toast("Link saved", "ok"); return;
+        }
         d.target = f.target || null; d.url = f.url || null; d.color = "#1f6fd1"; commit(d);
       },
     });
@@ -896,10 +902,11 @@ PT.viewer = (() => {
         <label>Layer <select id="selLayer">${options(LAYERS, sel.layer)}</select></label>
         <div class="swatches">${COLORS.map((c) => `<button class="swatch ${c === sel.color ? "on" : ""}" data-c="${c}" style="background:${c}"></button>`).join("")}</div>
         ${["text"].includes(sel.type) ? `<label>Text <textarea id="selText" rows="2">${esc(sel.text)}</textarea></label>` : ""}
+        ${sel.type === "link" ? `<p class="small">Opens: <b>${esc(sel.target ? (store.find("sheets", sel.target)?.number || "a deleted sheet") : sel.url || "—")}</b>. Tap the link again to open it.</p>` : ""}
         ${sel.type === "count" ? `<label>Label <input id="selLabel" value="${esc(sel.label || "")}"></label>` : ""}
         <div class="row gap">
           ${sel.layer === "personal" ? `<button class="btn btn-primary btn-sm" id="selPublish">Publish</button>` : ""}
-          ${sel.type === "link" ? `<button class="btn btn-sm" id="selGo">Open link</button>` : ""}
+          ${sel.type === "link" ? `<button class="btn btn-sm btn-primary" id="selGo">Open link</button><button class="btn btn-sm" id="selEditLink">✎ Edit link</button>` : ""}
           <button class="btn btn-sm" id="selIssue">Create issue here</button>
           <button class="btn btn-sm btn-danger" id="selDel">Delete</button>
         </div></div>`;
@@ -954,6 +961,7 @@ PT.viewer = (() => {
       q("selLabel") && (q("selLabel").onchange = (e) => { sel.label = e.target.value; store.emit(); renderOverlay(); });
       q("selPublish") && (q("selPublish").onclick = () => { pushUndo({ kind: "modify", id: sel.id, before: { ...sel } }); sel.layer = "published"; store.log(`Published ${sel.type} on ${V.sheet.number}`); store.event("publish", { sheetId: V.sheet.id }); renderOverlay(); renderSide(); toast("Published", "ok"); });
       q("selGo") && (q("selGo").onclick = () => followLink(sel.target, sel.url));
+      q("selEditLink") && (q("selEditLink").onclick = () => chooseLink(sel, true));
       q("selIssue").onclick = () => { const p = sel.points[0]; PT.views.issueForm(null, { sheetId: V.sheet.id, x: p[0], y: p[1] }); };
       q("selDel").onclick = () => deleteMarkup(sel.id);
       if (q("selLenSet")) {
