@@ -246,7 +246,7 @@ PT.viewer = (() => {
     renderToolOptions();
     const t = TOOLS.find((x) => x.id === id), th = $("#toolHint", V.root);
     if (th && t) th.innerHTML = `<b>${t.icon} ${esc(t.label)}</b> <kbd>${t.key.toUpperCase()}</kbd> – ${esc(t.hint)}`;
-    if (["measure", "area", "polylen"].includes(id) && !V.ver.scalePxPerFt) toast("This sheet has no scale yet – use the Calibrate tool (⇔) first.", "warn");
+    if (["measure", "area", "polylen"].includes(id) && !V.ver.scalePxPerFt) toast("This sheet has no scale yet – use the Scale tool (⇔) first.", "warn");
   }
 
   function renderToolOptions() {
@@ -677,7 +677,7 @@ PT.viewer = (() => {
   function lengthDialog(m, at) {
     V.lenDlgAt = Date.now();
     closeLenPop();
-    if (!verOf(m).scalePxPerFt) return toast("This sheet has no scale yet – use the Calibrate tool (⇔) first.", "warn");
+    if (!verOf(m).scalePxPerFt) return toast("This sheet has no scale yet – use the Scale tool (⇔) first.", "warn");
     select(m.id);
     const area = m.type === "area", cur = lenOf(m);
     const pop = document.createElement("form");
@@ -701,7 +701,7 @@ PT.viewer = (() => {
   }
   function setSize(m, text) {
     const s = verOf(m).scalePxPerFt;
-    if (!s) return toast("This sheet has no scale yet – use the Calibrate tool (⇔) first.", "warn");
+    if (!s) return toast("This sheet has no scale yet – use the Scale tool (⇔) first.", "warn");
     const want = m.type === "area" ? parseFloat(String(text).replace(/[^\d.]/g, "")) : parseFtIn(text);
     if (!want || want <= 0) return toast(m.type === "area" ? "Type the square feet, e.g. 2400" : "Could not read that length. Try 24'-6\" or 24.5", "warn");
     const cur = lenOf(m); if (!cur) return toast("This markup is too short to resize – redraw it.", "warn");
