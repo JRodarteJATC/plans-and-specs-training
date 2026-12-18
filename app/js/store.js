@@ -467,6 +467,41 @@ PT.store = (() => {
       .filter(([c]) => k[c]).map(([c, w]) => `${k[c]} ${w}${k[c] > 1 ? "s" : ""}`);
     return parts.join(", ");
   };
+  /* Work you did in your own projects (e.g. the Reedley plans loaded outside the team) – so the team file
+     or a move can include it. */
+  function myWorkElsewhere(teamPid) {
+    const who = state.user?.name; if (!who) return [];
+    // things already copied into the team (when you joined) don't count again
+    const inTeam = new Set(["issues", "rfis", "reports", "docs", "markups"].flatMap((c) => state[c].filter((r) => r.projectId === teamPid).map((r) => r.copiedFrom)).filter(Boolean));
+    const mine = (c, r, p) => r.projectId === p.id && !r.seed && !inTeam.has(r.copiedFrom || r.id) && (c === "markups" ? r.createdBy === who && r.layer === "published" : AUTHOR(c, r) === who);
+    return state.projects.filter((p) => p.id !== teamPid && !p.team).map((p) => {
+      const k = {}; for (const c of ["issues", "rfis", "reports", "docs"]) k[c] = state[c].filter((r) => mine(c, r, p)).length;
+      k.markups = state.markups.filter((m) => mine("markups", m, p)).length;
+      return { id: p.id, name: p.name, counts: k, total: Object.values(k).reduce((a, b) => a + b, 0), what: describe(k) + (k.markups ? (describe(k) ? ", " : "") + k.markups + " published markup" + (k.markups > 1 ? "s" : "") : "") };
+    }).filter((x) => x.total > 0);
+  }
+  // Move your work from one of your projects into a team project. Plan sets loaded with a button (Reedley,
+  // practice plans) are added to the team with the team's own ids, so pins and markups land on the same sheets.
+  function moveMyWork(fromPid, teamPid) {
+    const who = state.user?.name, team = state.projects.find((p) => p.id === teamPid), from = state.projects.find((p) => p.id === fromPid);
+    if (!who || !team || !from) return null;
+    const have = new Set(state.sheets.filter((s) => s.projectId === teamPid).map((s) => s.number));
+    for (const s of state.sheets.filter((x) => x.projectId === fromPid && !have.has(x.number))) {
+      const x = JSON.parse(JSON.stringify(s)), set = /^rc-/.test(s.id) ? "rc" : /^pp-/.test(s.id) ? "pp" : null;
+      x.id = set ? `${set}-${teamPid}-${s.number}` : uid("sht"); x.projectId = teamPid; x.updatedAt = nowIso();
+      x.versions = x.versions.map((v, i) => ({ ...v, id: set ? `${set}v-${teamPid}-${s.number}` + (i ? "-" + i : "") : uid("ver") }));
+      state.sheets.push(x);
+    }
+    for (const d of state.docs.filter((x) => x.projectId === fromPid && /^rcd-/.test(x.id))) {
+      const id = `rcd-${teamPid}-` + d.id.split("-").slice(2).join("-");
+      if (!state.docs.some((x) => x.id === id)) state.docs.push({ ...d, id, projectId: teamPid, updatedAt: nowIso() });
+    }
+    const inTeam = new Set(["issues", "rfis", "reports", "docs", "markups"].flatMap((c) => state[c].filter((r) => r.projectId === teamPid).map((r) => r.copiedFrom)).filter(Boolean));
+    const counts = copyWork(fromPid, teamPid, who, true, (r) => inTeam.has(r.copiedFrom || r.id));
+    log(`Moved my work from ${from.name} into team ${team.name}`);
+    emit();
+    return describe(counts) || "markups";
+  }
   // When you join (or start) a team: copy your work from your own project into the team, once.
   function importMyWork(teamPid) {
     const who = state.user?.name; const team = state.projects.find((p) => p.id === teamPid);
@@ -581,7 +616,7 @@ PT.store = (() => {
   // The Instructor Dashboard calls viewOnly() so nothing it does is ever written over this browser's saved project.
   function viewOnly(on = true) { readOnly = on; }
 
-  return { renameUser, kvPut, kvGet, isInstructor, TEAM_COLLS, dropTeam, markTeamDeleted, shareFor, mergeTeam, setTeamMember, teamCheck, importMyWork, takeMyWork, newTeamProject, takeChanges, teamProjectIds, applyRfiAnswers, viewOnly, swap, init, get, pid, project, list, find, add, update, remove, nextNumber, onChange, emit, log, event, newProject, resetAll, exportJSON, importJSON, today };
+  return { myWorkElsewhere, moveMyWork, renameUser, kvPut, kvGet, isInstructor, TEAM_COLLS, dropTeam, markTeamDeleted, shareFor, mergeTeam, setTeamMember, teamCheck, importMyWork, takeMyWork, newTeamProject, takeChanges, teamProjectIds, applyRfiAnswers, viewOnly, swap, init, get, pid, project, list, find, add, update, remove, nextNumber, onChange, emit, log, event, newProject, resetAll, exportJSON, importJSON, today };
 })();
 
 

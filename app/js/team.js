@@ -13,7 +13,24 @@ PT.team = (() => {
   const code = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
 
   /* ---------------- share & merge ---------------- */
-  async function sendFile(pid) {
+  // Before sending: ask whether work done in another project (e.g. Reedley loaded outside the team) should go in.
+  function sendFile(pid) {
+    const p = store.get().projects.find((x) => x.id === pid);
+    // only a current member is asked (someone who left the team just sends the file)
+    const other = p?.team?.members?.includes(me()) && !store.isInstructor() ? store.myWorkElsewhere(pid) : [];
+    if (!other.length) return sendTeamFile(pid);
+    const { el } = modal({ title: "Which work goes in the team file?", submitLabel: "Send team file",
+      body: `<p>The team file always has <b>${esc(p.name)}</b>. You also have work in other projects. Check the ones that belong to this team – they are moved into the team first, so your teammates get them:</p>
+        ${other.map((o) => `<label class="check"><input type="checkbox" name="mv" value="${o.id}" ${store.get().sheets.some((x) => x.projectId === o.id && /^rc-/.test(x.id)) ? "checked" : ""}> <b>${esc(o.name)}</b> <span class="muted small">(${esc(o.what)})</span></label>`).join("")}
+        <p class="muted small">Not sure? Leave it unchecked – nothing is lost, and you can send again later.</p>`,
+      onSubmit: () => {
+        const picks = [...el.querySelectorAll("input[name=mv]:checked")].map((i) => i.value);
+        const moved = picks.map((id) => store.moveMyWork(id, pid)).filter(Boolean);
+        if (moved.length) toast(`Moved into the team: ${moved.join("; ")}`, "ok");
+        setTimeout(() => sendTeamFile(pid), 50);
+      } });
+  }
+  async function sendTeamFile(pid) {
     const sh = store.shareFor(pid), p = sh.project;
     const name = `team-${slug(p.name)}-${slug(me())}-${today()}.json`;
     const blob = new Blob([JSON.stringify(sh)], { type: "application/json" });
@@ -210,6 +227,12 @@ PT.team = (() => {
     $("#joinBtn", root).onclick = pickFiles;
     $$("[data-open]", root).forEach((b) => (b.onclick = () => { store.get().activeProjectId = b.dataset.open; store.emit(); PT.app.renderChrome(); location.hash = "#/"; }));
     $$("[data-send]", root).forEach((b) => (b.onclick = () => sendFile(b.dataset.send)));
+    $$("[data-movein]", root).forEach((b) => (b.onclick = () => {
+      const pid = b.dataset.movein, other = store.myWorkElsewhere(pid);
+      const { el } = modal({ title: "Move your work into this team", submitLabel: "Move",
+        body: other.map((o) => `<label class="check"><input type="checkbox" name="mv" value="${o.id}" checked> <b>${esc(o.name)}</b> <span class="muted small">(${esc(o.what)})</span></label>`).join("") + `<p class="muted small">The work leaves that project and goes into the team, with its pins and markups on the same sheets. With live sync, teammates see it in a moment.</p>`,
+        onSubmit: () => { const moved = [...el.querySelectorAll("input[name=mv]:checked")].map((i) => store.moveMyWork(i.value, pid)).filter(Boolean); if (moved.length) toast("Moved into the team: " + moved.join("; "), "ok"); page(root); } });
+    }));
     $$("[data-sync]", root).forEach((b) => (b.onclick = pickFiles));
     $$("[data-live]", root).forEach((b) => (b.onclick = () => live.toggle(b.dataset.live).then(() => page(root))));
     const proj = (id) => store.get().projects.find((x) => x.id === id);
@@ -253,6 +276,7 @@ PT.team = (() => {
       <h3>Who does what</h3>
       <div class="form-grid">${SECTIONS.map(([k, l]) => `<label>${esc(l)} <select data-sec="${k}" data-p="${p.id}"><option value="">— anyone —</option>${students.map((n) => `<option ${t.sections?.[k] === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`).join("")}</div>
       <div class="row gap" style="flex-wrap:wrap;margin-top:12px">
+${inTeam && !store.isInstructor() && store.myWorkElsewhere(p.id).length ? `<div class="card" style="border-color:#e8590c;margin:6px 0"><b>You have work in another project:</b> ${store.myWorkElsewhere(p.id).map((o) => esc(o.name) + " (" + esc(o.what) + ")").join("; ")}. <button class="btn btn-sm" data-movein="${p.id}">⇥ Move it into this team</button></div>` : ""}
         <button class="btn btn-primary" data-send="${p.id}">⤓ Send my team file</button>
         <button class="btn" data-sync="${p.id}">⤒ Sync with teammates' files</button>
         ${live.available() ? `<button class="btn" data-live="${p.id}">${isLive ? "⏸ Turn off live sync" : "⚡ Turn on live sync"}</button>` : ""}

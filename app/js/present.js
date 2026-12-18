@@ -165,7 +165,11 @@ PT.present = (() => {
     return { p, name: `${String(proj?.name || "Team project").replace(/[^\w\- ]+/g, "").trim() || "Team project"} - presentation.pptx` };
   }
 
-  async function exportDeck() {
+  function exportDeck() {
+    if (PT.views && PT.views.chooseProject) return PT.views.chooseProject("Make slides from which project?", "Make slides", () => makeDeck());
+    return makeDeck();
+  }
+  async function makeDeck() {
     if (!store.project()) return toast("Open your team project first", "warn");
     toast("Building your slides…");
     try {

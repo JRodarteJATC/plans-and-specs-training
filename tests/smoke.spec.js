@@ -756,3 +756,32 @@ test("Reedley College plans: if the download is blocked, pick the PDF from Canva
   await expect.poll(() => page.evaluate(() => PT.store.list("sheets").filter((s) => (s.tags || []).includes("Reedley set")).length), { timeout: 200000 }).toBe(8);
   expect(page.errors.filter((e) => !/Failed to fetch|ERR_FAILED|network/i.test(e))).toEqual([]);
 });
+
+test("work done in another project (Reedley) can go into the team: ask when sending the team file", async ({ page }) => {
+  test.setTimeout(240000);
+  await page.goto("/#/settings");
+  await page.selectOption("#prof select[name=name]", "Adrian Castillo"); await page.click("#prof button.btn-primary");
+  // Reedley loaded outside the team, an RFI made there
+  await page.goto("/#/sheets"); await page.click("#rcBtn");
+  await expect.poll(() => page.evaluate(() => PT.store.list("sheets").filter((s) => s.id.startsWith("rc-")).length), { timeout: 200000 }).toBe(8);
+  const rp = await page.evaluate(() => { const S = PT.store, sh = S.list("sheets").find((s) => s.number === "A502");
+    S.add("rfis", { number: 1, subject: "Reedley RFI", question: "Which adhesive for the backer sheet? Section 07 52 16 2.5 C is blank.", status: "Open", createdBy: "Adrian Castillo", sheetIds: [sh.id] });
+    S.add("markups", { sheetId: sh.id, type: "cloud", layer: "published", color: "#e03131", points: [[100, 100], [300, 200]], createdBy: "Adrian Castillo" });
+    return S.project().id; });
+  // then a team project
+  const tid = await page.evaluate(() => { PT.store.newTeamProject({ name: "Team Reedley", members: ["Luis Herrera"] }); return PT.store.project().id; });
+  await page.goto("/#/teamproject");
+  await expect(page.locator(`[data-movein="${tid}"]`)).toBeVisible();          // the card says there is work elsewhere
+  await page.click(`[data-send="${tid}"]`);
+  await expect(page.locator(".modal input[name=mv]")).toBeChecked();             // Reedley work is checked
+  await page.locator(".modal button[type=submit]").last().click();
+  const r = await page.evaluate(([tid, rp]) => { const st = PT.store.get();
+    return { rfiTeam: st.rfis.filter((x) => x.projectId === tid && x.subject === "Reedley RFI").length, rfiOld: st.rfis.filter((x) => x.projectId === rp && x.subject === "Reedley RFI").length,
+      sheets: st.sheets.filter((s) => s.projectId === tid && s.id.startsWith(`rc-${tid}-`)).length, rfiSheet: st.sheets.find((s) => s.id === st.rfis.find((x) => x.projectId === tid && x.subject === "Reedley RFI").sheetIds[0])?.number,
+      mk: st.markups.filter((m) => m.projectId === tid && m.type === "cloud").length, docs: st.docs.filter((d) => d.projectId === tid && d.id.startsWith("rcd-")).length }; }, [tid, rp]);
+  expect(r).toEqual({ rfiTeam: 1, rfiOld: 0, sheets: 8, rfiSheet: "A502", mk: 1, docs: 11 });
+  // and uploads ask which project
+  await page.goto("/#/documents"); await page.click("#upBtn");
+  await expect(page.locator(".modal select[name=pid]")).toBeVisible();
+  expect(page.errors).toEqual([]);
+});

@@ -86,9 +86,21 @@ PT.views = (() => {
     $("#fq", root).oninput = (e) => { sheetFilter.q = e.target.value; draw(); };
     $("#fd", root).onchange = (e) => { sheetFilter.disc = e.target.value; draw(); };
     $("#ft", root).onchange = (e) => { sheetFilter.tag = e.target.value; draw(); };
-    $("#upBtn", root).onclick = () => uploadSheets();
+    $("#upBtn", root).onclick = () => chooseProject("Upload sheets to which project?", "Choose files…", () => uploadSheets());
     $("#ppBtn", root).onclick = () => loadPracticePlans();
     $("#rcBtn", root).onclick = () => loadReedley();
+  }
+
+  /* Several projects (own, team, Reedley…)? Ask which one before saving or exporting. Team projects first. */
+  function chooseProject(title, verb, cb, extra) {
+    const st = store.get(), ps = [...st.projects].sort((a, b) => (b.team ? 1 : 0) - (a.team ? 1 : 0));
+    if (ps.length < 2 && !extra) return cb(st.activeProjectId);
+    const def = (ps.find((p) => p.team && (p.team.members || []).includes(st.user.name)) || ps.find((p) => p.id === st.activeProjectId) || ps[0]).id;
+    const { el } = modal({ title, submitLabel: verb,
+      body: `<label>Project <select name="pid">${ps.map((p) => `<option value="${p.id}" ${p.id === def ? "selected" : ""}>${p.team ? "👥 Team: " : ""}${esc(p.name)}</option>`).join("")}${extra ? `<option value="new">${esc(extra)}</option>` : ""}</select></label>
+        <p class="muted small">On a team? Pick the 👥 team project so your teammates get it.</p>`,
+      onSubmit: (f) => { if (f.pid !== "new" && f.pid !== st.activeProjectId) { st.activeProjectId = f.pid; store.emit(); PT.app.renderChrome(); } cb(f.pid); } });
+    return el;
   }
 
   /* One-tap load of the practice plan set (fictional project at the JATC's own address).
@@ -199,12 +211,19 @@ PT.views = (() => {
     return p;
   }
   function loadReedley() {
+    const st = store.get();
+    const onTeam = st.projects.some((p) => p.team && (p.team.members || []).includes(st.user.name));
+    if (!onTeam && st.projects.length < 2) return loadReedleyInto(null);
+    chooseProject("Load the Reedley College plans into which project?", "Load here", (pid) => loadReedleyInto(pid), "New project: Reedley College Roofing Replacement");
+  }
+  function loadReedleyInto(pick) {
     const s = store.get();
     const has = (pid) => s.sheets.some((sh) => sh.projectId === pid && (sh.tags || []).includes(REEDLEY.tag));
-    const cur = s.projects.find((p) => p.id === s.activeProjectId);
+    const cur = pick === "new" ? null : s.projects.find((p) => p.id === (pick || s.activeProjectId));
     if (cur && has(cur.id)) { const n = addReedleyDocs(cur); store.emit(); return toast(n ? `Plans already here – added ${n} Reedley documents (Documents & Specs)` : "The Reedley College plans are already in this project", "ok"); }
     // an empty project (e.g. a new team project) gets the sheets; otherwise use/create the Reedley project
-    const target = cur && !s.sheets.some((sh) => sh.projectId === cur.id) ? cur : s.projects.find((p) => p.reedleyPlans && !p.team);
+    // a project picked from the list gets the sheets (even if it already has others); otherwise an empty current project, or the Reedley project
+    const target = pick === "new" ? null : pick ? cur : cur && !s.sheets.some((sh) => sh.projectId === cur.id) ? cur : s.projects.find((p) => p.reedleyPlans && !p.team);
     if (target && has(target.id)) { s.activeProjectId = target.id; store.emit(); PT.app.renderChrome(); location.hash = "#/sheets"; return toast("Switched to the Reedley College project", "ok"); }
     if (reedleyBusy) return;
     reedleyBusy = true;
@@ -948,7 +967,7 @@ PT.views = (() => {
     $("#dq", root).oninput = (e) => draw(e.target.value);
     $$("[data-f]", root).forEach((a) => (a.onclick = (e) => { e.preventDefault(); docFolder = a.dataset.f; documents(root); }));
     $("#rcDocs", root).onclick = () => loadReedleyDocs();
-    $("#upBtn", root).onclick = () => {
+    $("#upBtn", root).onclick = () => chooseProject("Upload to which project?", "Choose file…", () => {
       const inp = h(`<input type="file" hidden>`); document.body.appendChild(inp);
       inp.onchange = async () => {
         const f = inp.files[0]; inp.remove(); if (!f) return;
@@ -959,7 +978,7 @@ PT.views = (() => {
         modal({ title: "Upload to folder", body: `<label>Folder <input name="folder" list="fl" value="${esc(docFolder || "General")}"><datalist id="fl">${[...new Set([...folders, "Materials", "Material Specs & Brochures", "Specifications", "Submittals"])].map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>`, onSubmit: (v) => { store.add("docs", { ...rec, folder: v.folder || "General" }, `Uploaded ${f.name}`); store.event("doc_uploaded", { folder: v.folder || "General" }); route(); } });
       };
       inp.click();
-    };
+    });
   }
   function docViewer(d, q = "") {
     let body;
@@ -1177,5 +1196,5 @@ PT.views = (() => {
 
   const route = () => PT.app.route();
 
-  return { loadReedley, photoMarkup, dashboard, sheets, issues, punch: (root) => issues(root, true), rfis, submittals, photos, reports, documents, team, activity, settings, search, issueForm, rfiForm, addPhoto, photoViewer, uploadSheets, practicePdf, practicePage };
+  return { chooseProject, loadReedley, photoMarkup, dashboard, sheets, issues, punch: (root) => issues(root, true), rfis, submittals, photos, reports, documents, team, activity, settings, search, issueForm, rfiForm, addPhoto, photoViewer, uploadSheets, practicePdf, practicePage };
 })();
