@@ -105,10 +105,23 @@ PT.app = (() => {
 
   async function start() {
     await store.init();
-    const fresh = await store.newClassWeek(PT.util.weekStart());
     renderChrome();
-    if (fresh) setTimeout(() => PT.util.modal({ title: "New class week", cancelLabel: "OK",
-      body: `<p>This tablet was used in an earlier class, so the app <b>started fresh</b> for this week.</p><p>Go to <b>Settings → Your profile</b> and pick your roster number.</p><p class="muted small">The earlier work is saved on this tablet. Your instructor can bring it back in Settings if it is needed.</p>` }), 300);
+    // Work from an earlier class week on this tablet? Ask – never clear it on its own.
+    const ws = PT.util.weekStart(), old = store.oldClassWork(ws);
+    if (old) setTimeout(() => {
+      const { el } = PT.util.modal({ title: "Work from an earlier class", cancelLabel: "Keep it",
+        body: `<p>This tablet has work from an earlier class week (last used <b>${PT.util.fmtDate(old.last)}</b>${old.name && old.name !== "Apprentice" ? ", by <b>" + PT.util.esc(old.name) + "</b>" : ""}).</p>
+          <p>Starting the class this week? Tap <b>Start fresh</b>. The old work is saved first (online and on this tablet), so nothing is lost.</p>
+          <p class="muted small">Still finishing that class? Tap <b>Keep it</b> – you won't be asked again this week.</p>`,
+        extraButtons: `<button type="button" class="btn btn-primary" id="freshBtn">Start fresh</button>` });
+      el.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => store.keepOldWork(ws)));
+      el.querySelector("#freshBtn").onclick = async () => {
+        el.remove(); PT.util.toast("Saving the old work…");
+        await store.newClassWeek(ws);
+        renderChrome(); location.hash = "#/settings"; route();
+        PT.util.toast("Started fresh – pick your roster number in Your profile", "ok");
+      };
+    }, 300);
     PT.team.live.resume();
     PT.rfiLive && PT.rfiLive.startApprentice();
     store.onChange(onStoreChange);

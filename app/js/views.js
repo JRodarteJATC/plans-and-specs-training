@@ -1090,7 +1090,7 @@ PT.views = (() => {
         </section>
         <section class="card"><h2>Instructors</h2><p>Grade a whole class at once: load every apprentice's backup file, see auto-scored missions and takeoffs, read their RFIs and reports, and keep a gradebook.</p><a class="btn" href="instructor.html" data-tab="pt-dashboard">Open Instructor Dashboard →</a></section>
         <section class="card"><h2>Reset</h2><p>Start over with the original sample project. <b>This erases all your work.</b></p><button class="btn btn-danger" id="resetBtn">Reset training data</button>
-          <p class="muted small" style="margin-top:10px">The app starts fresh by itself when a tablet is opened in a later class week.${store.isInstructor() ? ` <button class="btn btn-sm" id="prevBtn">Bring back the previous class's work</button>` : ""}</p></section>
+          <p class="muted small" style="margin-top:10px">When a tablet is opened in a later class week, the app asks whether to start fresh (the old work is saved first).${store.isInstructor() ? ` <button class="btn btn-sm" id="prevBtn">Bring back the previous class's work</button>` : ""}</p></section>
       </div>`;
     $("#prof", root).onsubmit = (e) => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));

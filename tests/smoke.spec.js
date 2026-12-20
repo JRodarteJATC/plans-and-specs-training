@@ -806,21 +806,27 @@ test("dashboard: backup files from earlier classes are skipped unless you pick m
   await expect(page.locator("#main")).toContainText("Old Class Person");
 });
 
-test("a new class week starts fresh: old work from an earlier week is cleared (and kept on the device)", async ({ page }) => {
+test("a new class week: the app asks before starting fresh (keep it, or start fresh with the old work saved)", async ({ page }) => {
   await page.goto("/#/settings");
   await page.selectOption("#prof select[name=name]", "Adrian Castillo"); await page.click("#prof button.btn-primary");
   await page.waitForTimeout(300);
-  // this week: reopening keeps everything
-  await page.evaluate(() => PT.store.add("rfis", { number: 9, subject: "This week RFI", question: "q", status: "Draft", createdBy: "Adrian Castillo" }));
+  await page.evaluate(() => PT.store.add("rfis", { number: 9, subject: "Old week RFI", question: "q", status: "Draft", createdBy: "Adrian Castillo" }));
   await page.waitForTimeout(800); await page.reload();
-  expect(await page.evaluate(() => PT.store.list("rfis").some((r) => r.subject === "This week RFI"))).toBe(true);
-  // make all of it two weeks old, then reopen
+  await expect(page.locator(".modal")).toHaveCount(0);                      // same week: nothing asked
   await page.evaluate(() => { const st = PT.store.get(), old = new Date(Date.now() - 14 * 864e5).toISOString();
     st.events.forEach((e) => (e.at = old)); for (const c of ["reports", "issues", "rfis", "docs", "photos"]) st[c].forEach((r) => { r.createdAt = old; r.updatedAt = old; }); PT.store.emit(); });
   await page.waitForTimeout(800); await page.reload();
-  await expect(page.locator(".modal")).toContainText("New class week");
-  const r = await page.evaluate(async () => ({ name: PT.store.get().user.name, rfi: PT.store.list("rfis").some((x) => x.subject === "This week RFI"), kept: !!(await PT.store.kvGet("previous-class")) }));
-  expect(r).toEqual({ name: "Apprentice", rfi: false, kept: true });
+  await expect(page.locator(".modal")).toContainText("Work from an earlier class");
+  await page.locator(".modal [data-close]").last().click();                 // Keep it
+  expect(await page.evaluate(() => PT.store.list("rfis").some((x) => x.subject === "Old week RFI"))).toBe(true);
+  await page.waitForTimeout(800); await page.reload();
+  await expect(page.locator(".modal")).toHaveCount(0);                      // not asked again this week
+  await page.evaluate(() => { delete PT.store.get().settings.keepOldWeek; PT.store.emit(); });
+  await page.waitForTimeout(800); await page.reload();
+  await page.click("#freshBtn");                                            // Start fresh
+  await expect.poll(() => page.evaluate(() => PT.store.get().user.name)).toBe("Apprentice");
+  const r = await page.evaluate(async () => ({ rfi: PT.store.list("rfis").some((x) => x.subject === "Old week RFI"), kept: !!(await PT.store.kvGet("previous-class")) }));
+  expect(r).toEqual({ rfi: false, kept: true });
 });
 
 test("dashboard: save a class archive and open it again later", async ({ page }) => {

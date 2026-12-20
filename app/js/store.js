@@ -239,9 +239,17 @@ PT.store = (() => {
       if (r.seed || AUTHOR(c, r) !== who) continue; const x = r.updatedAt || r.createdAt || ""; if (x > t) t = x; }
     return t;
   }
+  // Is this tablet's work from an earlier class week? (asked once per week; nothing is cleared without a yes)
+  function oldClassWork(weekStart) {
+    if (isInstructor()) return null;
+    const t = lastActive(); if (!t || new Date(t) >= weekStart) return null;
+    if (state.settings?.keepOldWeek === weekStart.toISOString()) return null;
+    return { last: t, name: state.user?.name || "" };
+  }
+  function keepOldWork(weekStart) { (state.settings ||= {}).keepOldWeek = weekStart.toISOString(); emit(); }
   async function newClassWeek(weekStart) {
     if (isInstructor()) return false;
-    const t = lastActive(); if (!t || new Date(t) >= weekStart) return false;
+    const t = lastActive(); if (!t) return false;
     try { await kvPut("previous-class", exportJSON()); } catch (e) { console.warn(e); }
     // and a permanent copy online (the class history), filed under the week it was done – if there is internet
     if (PT.rfiLive?.enabled() && state.user?.name && state.user.name !== "Apprentice") {
@@ -641,7 +649,7 @@ PT.store = (() => {
   // The Instructor Dashboard calls viewOnly() so nothing it does is ever written over this browser's saved project.
   function viewOnly(on = true) { readOnly = on; }
 
-  return { lastActive, newClassWeek, restorePreviousClass, myWorkElsewhere, moveMyWork, renameUser, kvPut, kvGet, isInstructor, TEAM_COLLS, dropTeam, markTeamDeleted, shareFor, mergeTeam, setTeamMember, teamCheck, importMyWork, takeMyWork, newTeamProject, takeChanges, teamProjectIds, applyRfiAnswers, viewOnly, swap, init, get, pid, project, list, find, add, update, remove, nextNumber, onChange, emit, log, event, newProject, resetAll, exportJSON, importJSON, today };
+  return { oldClassWork, keepOldWork, lastActive, newClassWeek, restorePreviousClass, myWorkElsewhere, moveMyWork, renameUser, kvPut, kvGet, isInstructor, TEAM_COLLS, dropTeam, markTeamDeleted, shareFor, mergeTeam, setTeamMember, teamCheck, importMyWork, takeMyWork, newTeamProject, takeChanges, teamProjectIds, applyRfiAnswers, viewOnly, swap, init, get, pid, project, list, find, add, update, remove, nextNumber, onChange, emit, log, event, newProject, resetAll, exportJSON, importJSON, today };
 })();
 
 
