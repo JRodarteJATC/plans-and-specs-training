@@ -1089,7 +1089,8 @@ PT.views = (() => {
           <div class="row gap"><button class="btn ${PT.rfiLive?.enabled() ? "" : "btn-primary"}" id="expBtn">⤓ Export backup (.json)</button><button class="btn" id="impBtn">⤒ Import backup</button></div>
         </section>
         <section class="card"><h2>Instructors</h2><p>Grade a whole class at once: load every apprentice's backup file, see auto-scored missions and takeoffs, read their RFIs and reports, and keep a gradebook.</p><a class="btn" href="instructor.html" data-tab="pt-dashboard">Open Instructor Dashboard →</a></section>
-        <section class="card"><h2>Reset</h2><p>Start over with the original sample project. <b>This erases all your work.</b></p><button class="btn btn-danger" id="resetBtn">Reset training data</button>
+        <section class="card"><h2>Reset</h2><p>Start over with the original sample project. <b>This erases all your work.</b></p>${store.isInstructor() ? "" : `<button class="btn btn-primary" id="freshNowBtn">Start fresh for a new class</button> `}<button class="btn btn-danger" id="resetBtn">Reset training data</button>
+          ${store.isInstructor() ? "" : `<p class="muted small">Start fresh saves your work first (online and on this tablet), then clears the app. Use it if you tapped Keep it but are starting the class again.</p>`}
           <p class="muted small" style="margin-top:10px">When a tablet is opened in a later class week, the app asks whether to start fresh (the old work is saved first).${store.isInstructor() ? ` <button class="btn btn-sm" id="prevBtn">Bring back the previous class's work</button>` : ""}</p></section>
       </div>`;
     $("#prof", root).onsubmit = (e) => {
@@ -1151,6 +1152,8 @@ PT.views = (() => {
       };
       inp.click();
     };
+    $("#freshNowBtn", root) && ($("#freshNowBtn", root).onclick = () => U.confirmBox("Start fresh for a new class? Your work is saved first (online and on this tablet), then the app is cleared.", async () => {
+      toast("Saving your work…"); await store.newClassWeek(U.weekStart()); PT.app.renderChrome(); location.hash = "#/settings"; route(); toast("Started fresh – pick your roster number in Your profile", "ok"); }));
     $("#prevBtn", root) && ($("#prevBtn", root).onclick = () => U.confirmBox("Replace what is on this tablet now with the work saved from the previous class?", async () => { if (await store.restorePreviousClass()) { toast("Previous class's work restored – export or turn it in now: it clears again next time the app opens", "ok"); PT.app.renderChrome(); route(); } else toast("Nothing saved from a previous class on this tablet", "warn"); }));
     $("#resetBtn", root).onclick = () => U.confirmBox("Erase everything and restore the sample project?", () => { store.resetAll(); location.hash = "#/"; PT.app.renderChrome(); toast("Reset complete"); }, "Erase & reset");
   }

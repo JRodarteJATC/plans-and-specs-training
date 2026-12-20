@@ -821,9 +821,9 @@ test("a new class week: the app asks before starting fresh (keep it, or start fr
   expect(await page.evaluate(() => PT.store.list("rfis").some((x) => x.subject === "Old week RFI"))).toBe(true);
   await page.waitForTimeout(800); await page.reload();
   await expect(page.locator(".modal")).toHaveCount(0);                      // not asked again this week
-  await page.evaluate(() => { delete PT.store.get().settings.keepOldWeek; PT.store.emit(); });
-  await page.waitForTimeout(800); await page.reload();
-  await page.click("#freshBtn");                                            // Start fresh
+  // changed their mind after Keep it: Settings → Start fresh for a new class
+  await page.goto("/#/settings");
+  await page.click("#freshNowBtn"); await page.locator(".modal button[type=submit]").last().click();
   await expect.poll(() => page.evaluate(() => PT.store.get().user.name)).toBe("Apprentice");
   const r = await page.evaluate(async () => ({ rfi: PT.store.list("rfis").some((x) => x.subject === "Old week RFI"), kept: !!(await PT.store.kvGet("previous-class")) }));
   expect(r).toEqual({ rfi: false, kept: true });

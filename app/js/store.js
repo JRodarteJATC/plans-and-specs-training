@@ -249,7 +249,7 @@ PT.store = (() => {
   function keepOldWork(weekStart) { (state.settings ||= {}).keepOldWeek = weekStart.toISOString(); emit(); }
   async function newClassWeek(weekStart) {
     if (isInstructor()) return false;
-    const t = lastActive(); if (!t) return false;
+    const t = lastActive(); if (!t) { state = freshState(); emit(); return true; }
     try { await kvPut("previous-class", exportJSON()); } catch (e) { console.warn(e); }
     // and a permanent copy online (the class history), filed under the week it was done – if there is internet
     if (PT.rfiLive?.enabled() && state.user?.name && state.user.name !== "Apprentice") {
