@@ -216,7 +216,7 @@ PT.views = (() => {
     if (!onTeam && st.projects.length < 2) return loadReedleyInto(null);
     chooseProject("Load the Reedley College plans into which project?", "Load here", (pid) => loadReedleyInto(pid), "New project: Reedley College Roofing Replacement");
   }
-  function loadReedleyInto(pick) {
+  function loadReedleyInto(pick, quiet = false) {
     const s = store.get();
     const has = (pid) => s.sheets.some((sh) => sh.projectId === pid && (sh.tags || []).includes(REEDLEY.tag));
     const cur = pick === "new" ? null : s.projects.find((p) => p.id === (pick || s.activeProjectId));
@@ -228,8 +228,8 @@ PT.views = (() => {
     if (reedleyBusy) return;
     reedleyBusy = true;
     toast("Downloading the Reedley College plans (9 MB)…");
-    downloadPractice(REEDLEY.url, REEDLEY.abs)
-      .then((blob) => addReedleyPages(new File([blob], REEDLEY.file, { type: "application/pdf" }), target))
+    return downloadPractice(REEDLEY.url, REEDLEY.abs)
+      .then((blob) => addReedleyPages(new File([blob], REEDLEY.file, { type: "application/pdf" }), target, quiet))
       .catch((e) => { console.warn("Reedley plans", e); reedleyPick(target, e); })
       .finally(() => { reedleyBusy = false; });
   }
@@ -271,7 +271,7 @@ PT.views = (() => {
     toast(n ? `Added ${n} Reedley College documents – specs, addendum and bid documents` : "The Reedley College documents are already here", "ok");
     docFolder = "Reedley – Specifications"; PT.app.route && PT.app.route();
   }
-  async function addReedleyPages(file, target) {
+  async function addReedleyPages(file, target, quiet = false) {
     const s = store.get();
     const pages = await fileToPages(file);
     if (pages.length !== REEDLEY.sheets.length || Math.abs(pages[0].w / pages[0].h - 1.4) > 0.03)
@@ -287,7 +287,7 @@ PT.views = (() => {
     });
     addReedleyDocs(p);
     store.log(`Loaded the Reedley College plans (${pages.length} sheets)`); store.event("upload_sheet", { count: pages.length, practice: true }); store.emit();
-    PT.app.renderChrome(); location.hash = "#/sheets"; PT.app.route && PT.app.route();
+    PT.app.renderChrome(); if (!quiet) { location.hash = "#/sheets"; PT.app.route && PT.app.route(); }
     toast(`Reedley College plans loaded – ${pages.length} sheets, plus the specs and addendum in Documents & Specs. Set the scale with each sheet's graphic scale bar before measuring.`, "ok");
   }
 
@@ -1196,5 +1196,5 @@ PT.views = (() => {
 
   const route = () => PT.app.route();
 
-  return { chooseProject, loadReedley, photoMarkup, dashboard, sheets, issues, punch: (root) => issues(root, true), rfis, submittals, photos, reports, documents, team, activity, settings, search, issueForm, rfiForm, addPhoto, photoViewer, uploadSheets, practicePdf, practicePage };
+  return { loadReedleyInto, chooseProject, loadReedley, photoMarkup, dashboard, sheets, issues, punch: (root) => issues(root, true), rfis, submittals, photos, reports, documents, team, activity, settings, search, issueForm, rfiForm, addPhoto, photoViewer, uploadSheets, practicePdf, practicePage };
 })();

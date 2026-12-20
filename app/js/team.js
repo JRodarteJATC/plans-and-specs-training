@@ -101,8 +101,8 @@ PT.team = (() => {
         <p class="muted small">Every team works as a roofing company. The company name is your team's name (one company per team).</p>
         <b>Teammates</b><div class="watch-grid">${roster.map((a) => `<label class="check"><input type="checkbox" name="m" value="${esc(a.name)}"> #${a.no} ${esc(a.name)}</label>`).join("")}</div>
         <label style="margin-top:10px">Other teammate (not on the list) <input name="other" placeholder="Full name"></label>
-        <label>Drawings <select name="src"><option value="samples">Start with the sample drawings (Bldg B) – recommended</option><option value="blank">Blank – we'll upload our own plans</option></select></label>
-        <p class="muted small">Uploaded plans make the team file bigger. If you use your own plans, have <b>one</b> person upload them and send the team file right away.</p>`,
+        <label>Drawings <select name="src"><option value="reedley">Reedley College plans, specs and addendum – the group project (recommended)</option><option value="samples">Sample drawings (Training Center Bldg B)</option><option value="blank">Blank – we'll upload our own plans</option></select></label>
+        <p class="muted small">Reedley College: the 8 plan sheets and the specs load by themselves on every teammate's tablet when they join. Uploaded plans make the team file bigger – if you use your own, have <b>one</b> person upload them.</p>`,
       onSubmit: (f) => {
         if (me() === "Apprentice") { toast("Set your name first: Settings → Your profile", "warn"); return false; }
         const company = (f.company || "").trim();
@@ -114,14 +114,29 @@ PT.team = (() => {
         if (members.length < 1) { toast("Pick at least one teammate", "warn"); return false; }
         if (members.length + 1 > MAX) { toast(`A team is 2–${MAX} people`, "warn"); return false; }
         const p = store.newTeamProject({ name: f.name.trim(), members, withSamples: f.src === "samples" });
-        p.team.code = code(); p.team.company = company; p.updatedAt = new Date().toISOString(); store.emit();
+        p.team.code = code(); p.team.company = company; if (f.src === "reedley") p.team.planSet = "reedley"; p.updatedAt = new Date().toISOString(); store.emit();
         afterTeamChange(p.id);
         if (live.available()) live.toggle(p.id).catch(() => {}); // live sync on by default – teammates and the instructor see the work
         toast(live.available() ? "Team started – your teammates get an invite on their Team Project page" : "Team project started – now send your team file to your teammates", "ok");
         PT.app.renderChrome(); location.hash = "#/teamproject"; PT.app.route();
+        if (f.src === "reedley") ensureTeamPlans();
       },
     });
   }
+
+  /* A team that works on the Reedley College set: every teammate's tablet loads the plans and specs by itself
+     (plan sheets are big, so they are not synced – each device loads the same sheets with the same ids). */
+  let plansBusy = false;
+  function ensureTeamPlans() {
+    const st = store.get(), p = store.project();
+    if (plansBusy || !p?.team || p.team.planSet !== "reedley" || p.updatedAt === "0" || p.team.deleted) return;
+    if (!(p.team.members || []).includes(me()) && !store.isInstructor()) return;
+    if (st.sheets.some((x) => x.projectId === p.id && /^rc-/.test(x.id))) return;
+    if (!PT.views?.loadReedleyInto) return;
+    plansBusy = true;
+    Promise.resolve(PT.views.loadReedleyInto(p.id, true)).finally(() => setTimeout(() => (plansBusy = false), 3000));
+  }
+  store.onChange(() => setTimeout(ensureTeamPlans, 0));
 
   /* ---------------- join by invite (online) ---------------- */
   async function joinOnline(d) {

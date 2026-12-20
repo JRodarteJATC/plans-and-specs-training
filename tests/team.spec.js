@@ -45,6 +45,7 @@ test("two apprentices build one team project by swapping team files", async ({ b
   await A.goto("/#/teamproject");
   await A.click("#startBtn");
   await A.fill(".modal input[name=company]", "Team 1");
+  await A.selectOption(".modal select[name=src]", "samples"); // these tests use the sample drawings
   await A.check(".modal input[name=m][value='Luis Herrera']");
   await A.click(".modal button[type=submit]");
   await expect(A.locator(".team-card")).toContainText("Mateo Ramirez");
@@ -96,6 +97,7 @@ test("remove a teammate, leave a team, and add someone back – survives syncing
   await fresh(A, "Mateo Ramirez"); await fresh(B, "Luis Herrera"); await fresh(C, "Adrian Castillo");
   await A.goto("/#/teamproject"); await A.click("#startBtn");
   await A.fill(".modal input[name=company]", "Team 2");
+  await A.selectOption(".modal select[name=src]", "samples"); // these tests use the sample drawings
   await A.check(".modal input[name=m][value='Luis Herrera']"); await A.check(".modal input[name=m][value='Adrian Castillo']");
   await A.click(".modal button[type=submit]");
   const fa = await sendTeamFile(A);
@@ -146,6 +148,7 @@ test("joining brings your earlier work into the team; leaving takes it out and h
   });
   const before = await S(B, () => PT.store.list("issues").length);
   await A.goto("/#/teamproject"); await A.click("#startBtn"); await A.fill(".modal input[name=company]", "Team 3");
+  await A.selectOption(".modal select[name=src]", "samples"); // these tests use the sample drawings
   await A.check(".modal input[name=m][value='Luis Herrera']"); await A.click(".modal button[type=submit]");
   await S(A, () => PT.store.add("rfis", { number: PT.store.nextNumber("rfis"), subject: "Mateo RFI", question: "q", status: "Open", createdBy: "Mateo Ramirez", sheetIds: [] }));
   await syncFiles(B, [await sendTeamFile(A)]);
@@ -229,6 +232,7 @@ test("live sync: a teammate's change shows up by itself", async ({ browser }) =>
   await fresh(A, "Mateo Ramirez"); await fresh(B, "Luis Herrera");
   await A.goto("/#/teamproject"); await A.click("#startBtn");
   await A.fill(".modal input[name=company]", "Live Team");
+  await A.selectOption(".modal select[name=src]", "samples"); // these tests use the sample drawings
   await A.check(".modal input[name=m][value='Luis Herrera']");
   await A.click(".modal button[type=submit]");
   await syncFiles(B, [await sendTeamFile(A)]);   // join once with the team file (carries the team code)
@@ -309,6 +313,7 @@ test("instructor mode: passcode, answer RFIs in the app, member of every team, f
   await fresh(A, "Mateo Ramirez");
   // apprentice starts a team – the instructor is on it automatically, not counted as a teammate
   await A.goto("/#/teamproject"); await A.click("#startBtn"); await A.fill(".modal input[name=company]", "Team Alpha");
+  await A.selectOption(".modal select[name=src]", "samples"); // these tests use the sample drawings
   await A.check(".modal input[name=m][value='Luis Herrera']"); await A.click(".modal button[type=submit]");
   expect(await S(A, () => PT.store.project().team.members)).toContain("Juan Rodarte");
   await expect(A.locator(".team-card")).toContainText("Instructor");
@@ -382,7 +387,7 @@ test("join by invite or team code (no files), company name required, turn in onl
   await A.goto("/#/teamproject"); await A.click("#startBtn");
   await A.check(".modal input[name=m][value='Luis Herrera']"); await A.click(".modal button[type=submit]");
   expect(await S(A, () => PT.store.get().projects.filter((p) => p.team).length)).toBe(0);
-  await A.fill(".modal input[name=company]", "Sierra Summit Roofing, Inc."); await A.click(".modal button[type=submit]");
+  await A.fill(".modal input[name=company]", "Sierra Summit Roofing, Inc."); await A.selectOption(".modal select[name=src]", "samples"); await A.click(".modal button[type=submit]");
   await expect(A.locator(".team-card")).toContainText("Team code:");
   const code = await S(A, () => PT.store.project().team.code);
   await S(A, () => PT.store.add("rfis", { number: PT.store.nextNumber("rfis"), subject: "Mateo team RFI", question: "q", status: "Open", createdBy: "Mateo Ramirez", sheetIds: [] }));
@@ -408,6 +413,7 @@ test("reopening a team project only downloads what changed (saves Firebase reads
   const A = await cloudPage(browser, cloud, "Mateo Ramirez"), B = await cloudPage(browser, cloud, "Luis Herrera");
   const errs = []; for (const p of [A, B]) p.on("pageerror", (e) => errs.push(e.message));
   await A.goto("/#/teamproject"); await A.click("#startBtn"); await A.fill(".modal input[name=company]", "Golden Valley Roof Systems");
+  await A.selectOption(".modal select[name=src]", "samples"); // these tests use the sample drawings
   await A.check(".modal input[name=m][value='Luis Herrera']"); await A.click(".modal button[type=submit]");
   await B.goto("/#/teamproject"); await expect(B.locator("[data-joininv]")).toBeVisible({ timeout: 10000 }); await B.click("[data-joininv]");
   await expect.poll(() => S(B, () => PT.store.project().name), { timeout: 10000 }).toBe("Golden Valley Roof Systems");
@@ -445,6 +451,7 @@ test("instructor deletes a team: members get their work back, the team disappear
   const errs = []; for (const p of [A, B, T]) p.on("pageerror", (e) => errs.push(e.message));
   await fresh(A, "Mateo Ramirez"); await fresh(B, "Luis Herrera");
   await A.goto("/#/teamproject"); await A.click("#startBtn"); await A.fill(".modal input[name=company]", "Doomed Roofing");
+  await A.selectOption(".modal select[name=src]", "samples"); // these tests use the sample drawings
   await A.check(".modal input[name=m][value='Luis Herrera']"); await A.click(".modal button[type=submit]");
   const teamFile = await sendTeamFile(A);
   await syncFiles(B, [teamFile]);
@@ -481,5 +488,27 @@ test("instructor deletes a team: members get their work back, the team disappear
   await syncFiles(B, [teamFile]);
   expect(await S(B, () => PT.store.get().projects.some((p) => p.name === "Doomed Roofing"))).toBe(false);
   await B.goto("/#/teamproject"); await expect(B.locator("#invites")).not.toContainText("Doomed Roofing");
+  expect(errs).toEqual([]);
+});
+
+test("a team started with the Reedley College files: plans and specs load on every teammate's tablet", async ({ browser }) => {
+  test.setTimeout(240000);
+  const A = await (await browser.newContext({ acceptDownloads: true })).newPage();
+  const B = await (await browser.newContext({ acceptDownloads: true })).newPage();
+  const errs = []; for (const p of [A, B]) p.on("pageerror", (e) => errs.push(e.message));
+  await fresh(A, "Mateo Ramirez"); await fresh(B, "Luis Herrera");
+  await A.goto("/#/teamproject"); await A.click("#startBtn");
+  await A.fill(".modal input[name=company]", "Reedley Roofing");
+  await A.check(".modal input[name=m][value='Luis Herrera']");
+  await expect(A.locator(".modal select[name=src]")).toHaveValue("reedley");     // the default
+  await A.click(".modal button[type=submit]");
+  const rc = (p) => S(p, () => ({ team: !!PT.store.project().team, sheets: PT.store.list("sheets").filter((s) => s.id.startsWith("rc-" + PT.store.project().id)).length, docs: PT.store.list("docs").filter((d) => d.id.startsWith("rcd-")).length }));
+  await expect.poll(() => rc(A), { timeout: 200000 }).toEqual({ team: true, sheets: 8, docs: 11 });
+  // Luis joins with the team file: his tablet loads the same sheets by itself
+  const fa = await sendTeamFile(A);
+  await syncFiles(B, [fa]);
+  await expect.poll(() => rc(B), { timeout: 200000 }).toEqual({ team: true, sheets: 8, docs: 11 });
+  const same = await Promise.all([A, B].map((p) => S(p, () => PT.store.list("sheets").map((s) => s.id).sort().join(","))));
+  expect(same[0]).toBe(same[1]);
   expect(errs).toEqual([]);
 });
