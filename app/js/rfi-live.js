@@ -221,14 +221,17 @@ PT.rfiLive = (() => {
   const slugOf = (n) => String(n || "apprentice").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "apprentice";
   // Apprentice: upload the backup (in ~900 KB pieces). The practice-plan sheet pictures are left out – they're the same for
   // everyone and the dashboard doesn't need them to grade.
-  async function turnIn(state) {
+  // one turn-in per apprentice per class week, so next week's class (same roster names) never overwrites it
+  const weekKey = (d) => { const x = new Date(d || Date.now()); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+  async function turnIn(state, opts = {}) {
     const s = JSON.parse(JSON.stringify(state));
     for (const sh of s.sheets || []) if ((sh.tags || []).some((t) => t === "Practice set" || t === "Reedley set")) for (const v of sh.versions || []) if (v.src?.dataUrl) { v.src = { kind: "image", dataUrl: "", stripped: true }; }
     const json = JSON.stringify(s), CH = 900000, n = Math.max(1, Math.ceil(json.length / CH));
     const { db } = await col();
-    const c = db.collection("teams").doc(TURNIN).collection("records"), slug = slugOf(s.user?.name), at = new Date().toISOString(), by = s.user?.name || "";
+    const wk = weekKey(opts.week || Date.now());
+    const c = db.collection("teams").doc(TURNIN).collection("records"), slug = slugOf(s.user?.name) + "--" + wk, at = opts.at || new Date().toISOString(), by = s.user?.name || "";
     for (let i = 0; i < n; i++) await c.doc(`sub__${slug}__${i}`).set({ coll: "chunk", id: slug, i, data: json.slice(i * CH, (i + 1) * CH), by, at });
-    await c.doc(`sub__${slug}`).set({ coll: "submission", id: slug, meta: JSON.stringify({ name: by, classYear: s.user?.classYear || "", chunks: n, size: json.length, at }), by, at });
+    await c.doc(`sub__${slug}`).set({ coll: "submission", id: slug, meta: JSON.stringify({ name: by, classYear: s.user?.classYear || "", chunks: n, size: json.length, at, week: wk, archived: !!opts.archived }), by, at });
     return { at, size: json.length };
   }
   // Instructor: list who turned in (small), then download each one.

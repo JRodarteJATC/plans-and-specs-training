@@ -124,8 +124,8 @@
   }
 
   /* ---------- files ---------- */
-  function addState(data, label) {
-    const key = (data.user?.name || label).trim().toLowerCase();
+  function addState(data, label, week) {
+    const key = (data.user?.name || label).trim().toLowerCase() + (week && range !== "week" ? "|" + week : "");
     const rec = { key, file: label, state: data };
     const i = students.findIndex((s) => s.key === key);
     if (i >= 0) students[i] = rec; else students.push(rec);
@@ -151,7 +151,7 @@
       for (const sub of subs) {
         if (from && !(new Date(sub.at) >= from)) { older++; continue; }
         if (classFilter && sub.classYear && sub.classYear !== classFilter) continue;
-        try { addState(await PT.rfiLive.fetchTurnIn(sub), `turned in ${fmtDateTime(sub.at)}`); n++; } catch (e) { toast(e.message, "warn"); }
+        try { addState(await PT.rfiLive.fetchTurnIn(sub), `turned in ${fmtDateTime(sub.at)}${sub.week ? " · class week of " + sub.week : ""}${sub.archived ? " (archived)" : ""}`, sub.week); n++; } catch (e) { toast(e.message, "warn"); }
       }
       regrade();
       const note = older ? ` (${older} from earlier classes not loaded)` : "";
@@ -170,6 +170,10 @@
       try {
         const data = JSON.parse(await f.text());
         if (data && data.type === "plan-trainer-grading-key") { gkey = data; save(KEY_KEY, data); toast("Answer key loaded", "ok"); continue; }
+        if (data && data.type === "plan-trainer-class-archive") {
+          for (const x of data.students || []) { addState(x.state, x.file || f.name, x.week); added++; }
+          continue;
+        }
         if (!data || !data.projects || !data.sheets) throw new Error("not a Plan Room Trainer backup");
         // only this week's class (or the weeks you picked): judged by the last thing the apprentice did
         const from = rangeStart();
@@ -215,6 +219,7 @@
           ${gkey ? '<button class="btn" id="forgetKey" title="Remove the answer key from this browser (do this on shared computers)">Forget key</button>' : ""}
           ${students.length || inbox().length || PT.rfiLive?.enabled() ? `<button class="btn ${inbox().filter((x) => !answered(x)).length ? "btn-primary" : ""}" id="inboxBtn">📨 RFI inbox (${inbox().filter((x) => !answered(x)).length} to answer)</button>` : ""}
           <button class="btn" id="csvBtn" ${students.length ? "" : "disabled"}>⤓ Export gradebook CSV</button>
+          <button class="btn" id="archBtn" ${students.length ? "" : "disabled"} title="One file with every loaded apprentice's work – keep it in your class folder">⤓ Save class archive</button>
           <button class="btn" id="clrBtn" ${students.length ? "" : "disabled"}>Clear files</button>
         </div></div>
       <div class="drop" id="drop">
@@ -232,6 +237,11 @@
     drop.ondragleave = () => drop.classList.remove("over");
     drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); addFiles([...e.dataTransfer.files]); };
     $("#csvBtn").onclick = exportCSV;
+    $("#archBtn") && ($("#archBtn").onclick = () => {
+      const out = { type: "plan-trainer-class-archive", version: 1, savedAt: new Date().toISOString(), students: shown().map((x) => ({ name: x.r.name, file: x.file, week: x.key.split("|")[1] || null, state: x.state })) };
+      download(`3A class archive ${today()}.json`, JSON.stringify(out), "application/json");
+      toast(`Class archive saved (${out.students.length} apprentices). Keep it in your class folder; drop it here any time to see that class again.`, "ok");
+    });
     if ($("#inboxBtn")) $("#inboxBtn").onclick = () => openInbox();
     if ($("#forgetKey")) $("#forgetKey").onclick = () => { gkey = null; try { localStorage.removeItem(KEY_KEY); } catch { } regrade(); toast("Answer key removed from this browser", "ok"); };
     if ($("#clsF")) $("#clsF").onchange = (e) => { classFilter = e.target.value; render(); };

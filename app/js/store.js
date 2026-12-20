@@ -230,6 +230,31 @@ PT.store = (() => {
   }
 
   function resetAll() { state = freshState(); emit(); }
+  /* Each class is one week. An apprentice who opens the app in a later week is starting the class over
+     (shared tablets, or taking 3A again): start fresh. The old work is kept on the device, just in case. */
+  function lastActive(st = state) {
+    const who = st.user?.name; let t = String(st.settings?.turnedInAt || "");
+    for (const e of st.events || []) if (e.at > t) t = e.at;
+    for (const c of ["reports", "issues", "rfis", "docs", "photos"]) for (const r of st[c] || []) {
+      if (r.seed || AUTHOR(c, r) !== who) continue; const x = r.updatedAt || r.createdAt || ""; if (x > t) t = x; }
+    return t;
+  }
+  async function newClassWeek(weekStart) {
+    if (isInstructor()) return false;
+    const t = lastActive(); if (!t || new Date(t) >= weekStart) return false;
+    try { await kvPut("previous-class", exportJSON()); } catch (e) { console.warn(e); }
+    // and a permanent copy online (the class history), filed under the week it was done – if there is internet
+    if (PT.rfiLive?.enabled() && state.user?.name && state.user.name !== "Apprentice") {
+      try { await Promise.race([PT.rfiLive.turnIn(state, { week: t, at: t, archived: true }), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))]); }
+      catch (e) { console.warn("class archive:", e.message); }
+    }
+    state = freshState(); emit();
+    return true;
+  }
+  async function restorePreviousClass() {
+    const txt = await kvGet("previous-class"); if (!txt) return false;
+    importJSON(txt); return true;
+  }
   function exportJSON() { return JSON.stringify(state); }
   function importJSON(text) {
     const s = JSON.parse(text);
@@ -616,7 +641,7 @@ PT.store = (() => {
   // The Instructor Dashboard calls viewOnly() so nothing it does is ever written over this browser's saved project.
   function viewOnly(on = true) { readOnly = on; }
 
-  return { myWorkElsewhere, moveMyWork, renameUser, kvPut, kvGet, isInstructor, TEAM_COLLS, dropTeam, markTeamDeleted, shareFor, mergeTeam, setTeamMember, teamCheck, importMyWork, takeMyWork, newTeamProject, takeChanges, teamProjectIds, applyRfiAnswers, viewOnly, swap, init, get, pid, project, list, find, add, update, remove, nextNumber, onChange, emit, log, event, newProject, resetAll, exportJSON, importJSON, today };
+  return { lastActive, newClassWeek, restorePreviousClass, myWorkElsewhere, moveMyWork, renameUser, kvPut, kvGet, isInstructor, TEAM_COLLS, dropTeam, markTeamDeleted, shareFor, mergeTeam, setTeamMember, teamCheck, importMyWork, takeMyWork, newTeamProject, takeChanges, teamProjectIds, applyRfiAnswers, viewOnly, swap, init, get, pid, project, list, find, add, update, remove, nextNumber, onChange, emit, log, event, newProject, resetAll, exportJSON, importJSON, today };
 })();
 
 

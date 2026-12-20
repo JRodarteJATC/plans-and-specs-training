@@ -105,7 +105,10 @@ PT.app = (() => {
 
   async function start() {
     await store.init();
+    const fresh = await store.newClassWeek(PT.util.weekStart());
     renderChrome();
+    if (fresh) setTimeout(() => PT.util.modal({ title: "New class week", cancelLabel: "OK",
+      body: `<p>This tablet was used in an earlier class, so the app <b>started fresh</b> for this week.</p><p>Go to <b>Settings → Your profile</b> and pick your roster number.</p><p class="muted small">The earlier work is saved on this tablet. Your instructor can bring it back in Settings if it is needed.</p>` }), 300);
     PT.team.live.resume();
     PT.rfiLive && PT.rfiLive.startApprentice();
     store.onChange(onStoreChange);

@@ -1089,7 +1089,8 @@ PT.views = (() => {
           <div class="row gap"><button class="btn ${PT.rfiLive?.enabled() ? "" : "btn-primary"}" id="expBtn">⤓ Export backup (.json)</button><button class="btn" id="impBtn">⤒ Import backup</button></div>
         </section>
         <section class="card"><h2>Instructors</h2><p>Grade a whole class at once: load every apprentice's backup file, see auto-scored missions and takeoffs, read their RFIs and reports, and keep a gradebook.</p><a class="btn" href="instructor.html" data-tab="pt-dashboard">Open Instructor Dashboard →</a></section>
-        <section class="card"><h2>Reset</h2><p>Start over with the original sample project. <b>This erases all your work.</b></p><button class="btn btn-danger" id="resetBtn">Reset training data</button></section>
+        <section class="card"><h2>Reset</h2><p>Start over with the original sample project. <b>This erases all your work.</b></p><button class="btn btn-danger" id="resetBtn">Reset training data</button>
+          <p class="muted small" style="margin-top:10px">The app starts fresh by itself when a tablet is opened in a later class week.${store.isInstructor() ? ` <button class="btn btn-sm" id="prevBtn">Bring back the previous class's work</button>` : ""}</p></section>
       </div>`;
     $("#prof", root).onsubmit = (e) => {
       e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
@@ -1150,6 +1151,7 @@ PT.views = (() => {
       };
       inp.click();
     };
+    $("#prevBtn", root) && ($("#prevBtn", root).onclick = () => U.confirmBox("Replace what is on this tablet now with the work saved from the previous class?", async () => { if (await store.restorePreviousClass()) { toast("Previous class's work restored – export or turn it in now: it clears again next time the app opens", "ok"); PT.app.renderChrome(); route(); } else toast("Nothing saved from a previous class on this tablet", "warn"); }));
     $("#resetBtn", root).onclick = () => U.confirmBox("Erase everything and restore the sample project?", () => { store.resetAll(); location.hash = "#/"; PT.app.renderChrome(); toast("Reset complete"); }, "Erase & reset");
   }
 
