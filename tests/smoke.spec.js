@@ -785,3 +785,23 @@ test("work done in another project (Reedley) can go into the team: ask when send
   await expect(page.locator(".modal select[name=pid]")).toBeVisible();
   expect(page.errors).toEqual([]);
 });
+
+test("dashboard: backup files from earlier classes are skipped unless you pick more weeks", async ({ page }) => {
+  await page.goto("/#/settings");
+  await page.selectOption("#prof select[name=name]", "Adrian Castillo"); await page.click("#prof button.btn-primary");
+  await page.waitForTimeout(300);
+  const json = await page.evaluate(() => { const s = JSON.parse(PT.store.exportJSON()), old = new Date(Date.now() - 40 * 864e5).toISOString();
+    s.user.name = "Old Class Person"; s.events.forEach((e) => (e.at = old)); s.settings.turnedInAt = old;
+    for (const c of ["reports", "issues", "rfis", "markups", "docs", "photos"]) (s[c] || []).forEach((r) => { r.updatedAt = old; r.createdAt = old; });
+    return JSON.stringify(s); });
+  const now = await page.evaluate(() => PT.store.exportJSON());
+  await page.goto("/instructor.html");
+  await page.evaluate(() => localStorage.removeItem("pt-instr-range")); await page.reload();
+  const drop = async (files) => { const ch = page.waitForEvent("filechooser"); await page.click("#pickBtn"); await (await ch).setFiles(files); };
+  await drop([{ name: "old.json", mimeType: "application/json", buffer: Buffer.from(json) }, { name: "now.json", mimeType: "application/json", buffer: Buffer.from(now) }]);
+  await expect(page.locator("#main")).toContainText("Adrian Castillo");
+  await expect(page.locator("#main")).not.toContainText("Old Class Person");
+  await page.selectOption("#rangeSel", "all");
+  await drop([{ name: "old.json", mimeType: "application/json", buffer: Buffer.from(json) }]);
+  await expect(page.locator("#main")).toContainText("Old Class Person");
+});

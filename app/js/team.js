@@ -198,7 +198,8 @@ PT.team = (() => {
       ${tps.length ? tps.map((p) => card(p, p.id === active?.id)).join("") : `<div class="card"><p class="muted">You're not on a team project yet. Start one, or open the team file a teammate sent you with <b>Join / sync</b>.</p></div>`}`;
     $("#codeBtn", root) && ($("#codeBtn", root).onclick = codeForm);
     $("#pptBtn", root) && ($("#pptBtn", root).onclick = () => PT.present.exportDeck());
-    const loadInvites = () => live.directory().then((list) => {
+    const loadInvites = () => live.directory().then((all) => {
+      const list = all.filter((d) => new Date(d.at) >= PT.util.weekStart()); // only this week's class – old classes' teams don't show up
       const el = $("#invites", root); if (!el || !document.body.contains(el)) return;
       const mine = list.filter((d) => (d.members || []).includes(me()) && !(store.get().projects.find((p) => p.id === d.id && live.isOn(d.id)))
         && store.get().projects.find((p) => p.id === d.id)?.team?.memberLog?.[me()]?.in !== false);
@@ -219,15 +220,19 @@ PT.team = (() => {
       const sy = ((store.get().teamLocal ||= { imported: {}, movedOut: {} }).sync ||= {});
       if ((sy[p.id] || {}).reg !== sig) live.register(p.id).then(() => { sy[p.id] = { ...(sy[p.id] || {}), reg: sig }; }).catch(() => {});
     }
-    if ($("#dirList", root)) live.directory().then((list) => {
+    if ($("#dirList", root)) live.directory().then((all) => {
       const el = $("#dirList", root); if (!el) return;
+      const showOld = !!window.__ptShowOldTeams, list = showOld ? all : all.filter((d) => new Date(d.at) >= PT.util.weekStart() || store.get().projects.some((p) => p.id === d.id && live.isOn(d.id)));
+      const older = all.length - list.length;
       list.sort((a, b) => String(b.at).localeCompare(String(a.at)));
       el.classList.remove("muted");
       el.innerHTML = list.length ? `<table class="tbl"><thead><tr><th>Team</th><th>Members</th><th>Updated</th><th></th></tr></thead><tbody>${list.map((d) => {
         const have = store.get().projects.find((p) => p.id === d.id);
         return `<tr><td><b>${esc(d.name)}</b></td><td>${esc((d.members || []).filter((n) => !PT.roster.isInstructorName(n)).join(", "))}</td><td class="small">${fmtDateTime(d.at)}</td>
           <td style="white-space:nowrap">${have && live.isOn(d.id) ? `<button class="btn btn-sm" data-open="${d.id}">Open</button>` : `<button class="btn btn-sm btn-primary" data-follow="${esc(d.id)}">Follow</button>`} <button class="btn btn-sm btn-danger" data-deldir="${esc(d.id)}" title="Delete this team">🗑 Delete</button></td></tr>`; }).join("")}</tbody></table>`
-        : `<p class="muted">No teams yet. Teams appear here when apprentices start a team project (with internet).</p>`;
+        : `<p class="muted">No teams yet this week. Teams appear here when apprentices start a team project (with internet).</p>`;
+      if (older || showOld) el.insertAdjacentHTML("beforeend", `<p class="small"><a href="#" id="dirOld">${showOld ? "Show only this week's teams" : `Show ${older} team${older === 1 ? "" : "s"} from earlier classes`}</a></p>`);
+      $("#dirOld", el) && ($("#dirOld", el).onclick = (e) => { e.preventDefault(); window.__ptShowOldTeams = !showOld; page(root); });
       $$("[data-open]", el).forEach((b) => (b.onclick = () => { store.get().activeProjectId = b.dataset.open; store.emit(); PT.app.renderChrome(); location.hash = "#/"; }));
       $$("[data-deldir]", el).forEach((b) => (b.onclick = () => askDelete(list.find((x) => x.id === b.dataset.deldir))));
       $$("[data-follow]", el).forEach((b) => (b.onclick = async () => {

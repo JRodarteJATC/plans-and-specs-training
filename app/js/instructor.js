@@ -158,19 +158,28 @@
       toast(n ? `Loaded ${n} turned-in apprentice${n === 1 ? "" : "s"}${note}` : `Nobody has turned in ${from ? "since " + from.toLocaleDateString() : "online"} yet${note}`, n ? "ok" : "warn");
     } catch (e) { toast("Couldn't load turned-in work (" + e.message + ")", "warn"); render(); }
   }
+  function lastActive(st) {
+    let t = String(st.settings?.turnedInAt || "");
+    for (const e of st.events || []) if (e.at > t) t = e.at;
+    for (const c of ["reports", "issues", "rfis", "markups", "docs", "photos"]) for (const r of st[c] || []) { const x = r.updatedAt || r.createdAt || ""; if (x > t) t = x; }
+    return t ? new Date(t) : new Date(0);
+  }
   async function addFiles(files) {
-    let added = 0;
+    let added = 0, older = 0;
     for (const f of files) {
       try {
         const data = JSON.parse(await f.text());
         if (data && data.type === "plan-trainer-grading-key") { gkey = data; save(KEY_KEY, data); toast("Answer key loaded", "ok"); continue; }
         if (!data || !data.projects || !data.sheets) throw new Error("not a Plan Room Trainer backup");
+        // only this week's class (or the weeks you picked): judged by the last thing the apprentice did
+        const from = rangeStart();
+        if (from && !(lastActive(data) >= from)) { older++; continue; }
         addState(data, f.name);
         added++;
       } catch (e) { toast(`${f.name}: ${e.message}`, "warn"); }
     }
     regrade();
-    if (added) toast(`Loaded ${added} apprentice file(s)`, "ok");
+    if (added || older) toast(`Loaded ${added} apprentice file(s)` + (older ? ` – ${older} from earlier classes skipped (change "This week's class" to load them)` : ""), added ? "ok" : "warn");
   }
   // Team projects: combine every teammate's copy of the project, so the team is graded on all of its work
   // even if someone forgot to sync before exporting their backup.
@@ -210,7 +219,7 @@
         </div></div>
       <div class="drop" id="drop">
         <p><b>Drag & drop files here</b> – every apprentice's backup <code>.json</code>, plus <code>grading-key.json</code> from the private instructor repo. <b>Grade on your own computer only</b> – the key stays in this browser until you click <i>Forget key</i>.</p>
-        ${PT.rfiLive?.enabled() ? `<button class="btn btn-primary" id="cloudBtn">☁ Load turned-in work</button> <select id="rangeSel" title="Which turn-ins to load">${RANGES.map(([v, l]) => `<option value="${v}" ${v === range ? "selected" : ""}>${l}${v !== "all" ? " (since " + rangeStart(v).toLocaleDateString() + ")" : ""}</option>`).join("")}</select> ` : ""}<button class="btn ${PT.rfiLive?.enabled() ? "" : "btn-primary"}" id="pickBtn">Choose files…</button>
+        ${PT.rfiLive?.enabled() ? `<button class="btn btn-primary" id="cloudBtn">☁ Load turned-in work</button> ` : ""}<select id="rangeSel" title="Load only work from these weeks (turn-ins and files)">${RANGES.map(([v, l]) => `<option value="${v}" ${v === range ? "selected" : ""}>${l}${v !== "all" ? " (since " + rangeStart(v).toLocaleDateString() + ")" : ""}</option>`).join("")}</select> <button class="btn ${PT.rfiLive?.enabled() ? "" : "btn-primary"}" id="pickBtn">Choose files…</button>
         ${PT.rfiLive?.enabled() ? `<p class="small">Apprentices tap <b>Settings → 📤 Turn in</b> (it also happens by itself when they submit a quiz). Click <b>☁ Load turned-in work</b> to grade everyone – no files needed. Still drop <code>grading-key.json</code> here once.</p>` : ""}
         <p class="muted small">Read in this browser only – nothing is uploaded. Overrides and notes you type are saved in this browser; export the CSV for a permanent copy.</p>
       </div>

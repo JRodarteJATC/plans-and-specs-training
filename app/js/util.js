@@ -177,5 +177,7 @@ PT.util = (() => {
     e.preventDefault(); openTab(a.href, a.dataset.tab);
   });
 
-  return { openTab, CLASS_WEEKS, DEFAULT_CLASS, classOptions, uid, esc, today, nowIso, fmtDate, fmtDateTime, $, $$, h, toast, modal, confirmBox, options, download, toCSV, readFileAsDataURL, shrinkImage, ftIn, parseFtIn, initials };
+  // Monday 00:00 of this week (weeks = 1) or of earlier weeks; the class runs Monday to Friday
+  function weekStart(weeks = 1) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * (weeks - 1)); return d; }
+  return { weekStart, openTab, CLASS_WEEKS, DEFAULT_CLASS, classOptions, uid, esc, today, nowIso, fmtDate, fmtDateTime, $, $$, h, toast, modal, confirmBox, options, download, toCSV, readFileAsDataURL, shrinkImage, ftIn, parseFtIn, initials };
 })();
